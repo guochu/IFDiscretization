@@ -58,6 +58,9 @@ function wl_readout(M::Matrix{ComplexF64}, legs::Int...)
 end
 
 # ---------------- 费米（单带）：站 s(n, br) = 2(n−1) + (br==:+ ? 1 : 2) ----------------
+# 容器下标 ↔ 站号：严格核容器 2026-11-30 去零占位（块下标 c = 1..N ↔ cell c）；本求值器的站表仍是
+# GTEMPO 旧约定的 Nt = N + 2 片格（站 n ↔ 片 n；站 1 / 站 Nt 是开放端恒等窗，不携带核）⟹ 容器下标 c
+# 放到站 c+1（`f_conj(i + 1, …)`）。此前容器 = N+1 点、点 1 置零，下标 i 直接 = 站号 i+1 的片号。
 f_plain(n, br) = 2 * (2 * (n - 1) + (br === :+ ? 1 : 2)) - 1
 f_conj(n, br) = 2 * (2 * (n - 1) + (br === :+ ? 1 : 2))
 "native 调度：门 (1 + x·ā_{g+1}∧a_g)、折返 1 + ā⁻_{Nt}∧a⁺_{Nt}、
@@ -77,10 +80,10 @@ function fermi_factors(kernel, N::Int, links, εd::Real)
     for b1 in (:+, :-), b2 in (:+, :-)
         blk = IFD.branch(kernel; b1=b1, b2=b2)
         s = b1 === b2 ? 1 : -1
-        for i in 1:N+1, j in 1:N+1
+        for i in 1:N, j in 1:N                         # 容器 = N 点（胞号）；站 = c + 1
             v = s * blk[i, j]
             abs(v) < 1e-16 && continue
-            push!(F, (f_conj(i, b1), f_plain(j, b2), v))
+            push!(F, (f_conj(i + 1, b1), f_plain(j + 1, b2), v))
         end
     end
     return F
@@ -128,11 +131,11 @@ function bcs_factors_particle(kern, N::Int, links, εd::Real)
         s = b1 === b2 ? 1 : -1
         for (blk, k1, f1, k2, f2) in blocks
             m = IFD.branch(blk; b1=b1, b2=b2)
-            for i in 1:N+1, j in 1:N+1
+            for i in 1:N, j in 1:N                     # 容器 = N 点（胞号）；站 = c + 1
                 v = s * m[i, j]
                 abs(v) < 1e-16 && continue
-                li = k1 === :conj ? bcs_conj(i, b1, f1) : bcs_plain(i, b1, f1)
-                lj = k2 === :conj ? bcs_conj(j, b2, f2) : bcs_plain(j, b2, f2)
+                li = k1 === :conj ? bcs_conj(i + 1, b1, f1) : bcs_plain(i + 1, b1, f1)
+                lj = k2 === :conj ? bcs_conj(j + 1, b2, f2) : bcs_plain(j + 1, b2, f2)
                 push!(F, (li, lj, v))
             end
         end

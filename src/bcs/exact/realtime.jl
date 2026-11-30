@@ -127,7 +127,7 @@ BCS（超导）浴严格 IF 核（实时 Keldysh 轮廓）——**纯耦合项�
    费米核（谱 ε）逐位、`ud = du ≡ 0`、ν = ν_ferm²。
 4. **裸核契约（2026-11-28）**：与费米严格核同款（exact_fermionic_Δt docstring
    契约 4）——Schur 装配吸收的 −1 接口分辨率单位（幂零像 `exp(−x̄x)`，逐
-   支撑点 2..N+1 逐支逐**味**）构造期就地扣除，只落正常通道 `uu`/`dd` 的
+   胞 c = 1..N 逐支逐**味**）构造期就地扣除，只落正常通道 `uu`/`dd` 的
    同支等时对角（反常键 (ā↑,ā↓)/(a↓,a↑) 无 plain-pair 位、无吸收）；消费者
    **不得**再乘接口分辨率反测度（compact 标定 `counter_c = +1` 已随裸核
    契约退役）。
@@ -136,8 +136,9 @@ BCS（超导）浴严格 IF 核（实时 Keldysh 轮廓）——**纯耦合项�
 接口槽 8N（每 cell 每支 4 槽 × 味 × (out,in)）+ 浴块（2N+1 个轮廓位置 × 4K 腿）
 经 cell Gaussian 重叠缝合、热边（Gibbs double overlap 二次部分）进浴块；
 结构化 Schur 消浴块 `G = antisym(E + C·B⁻¹·Cᵀ)`，读矩阵 `−antisym(G⁻¹)`
-逐块读出四块。腿基与费米核同构：容器点 1（ρ₀ 端）置零，核支撑 = 点 2..N+1
-（点 p+1 ↔ 接口槽 p = cell p）；消费者的开放端恒等窗（节点 N+2）不携带核。
+逐块读出四块。腿基与费米核同构：块下标 c = 1..N ↔ cell c（= 消费侧格点的片号 c），
+容器**没有零占位点**（2026-11-30 去零占位；此前 = N+1 点、点 1 恒零，消费侧要取子块
+[2:N+1, 2:N+1]）——消费侧直接拷块；开放端恒等窗（若有）在容器之外、不携带核。
 离散谱（DiracDelta/DiscreteSpectrum）物理模式直取；连续谱 GL-M 求积节点离散。
 复 Δ 允许。
 
@@ -250,15 +251,15 @@ function exact_bcs_Δt(f::AbstractBoundedFunction; β::Real, N::Int, t::Real,
     # ν：离散链浴配分函数 / 精确浴配分函数（见文件头注）
     ν = c0sq^N * aedge * exp(ldetB / 2) / ZB
     sgn = -1                                            # FormB elim_sign：exp(−½jᵀG⁻¹j) 的整体负号
-    # 四块读出（conj ↔ eta、plain ↔ bar；点 0（容器点 1，ρ₀ 端）置零）
+    # 四块读出（conj ↔ eta、plain ↔ bar）；块下标 c = 1..N ↔ cell c——容器腿基 = 胞号，
+    # 无零占位点（2026-11-30 去零占位；此前 comprehension 跑 0:N、点 0 置零）
     function blk(grow::Function, gcol::Function)
-        pt(i, b1, j, b2) = (i == 0 || j == 0) ? zero(ComplexF64) :
-                            sgn * GA[grow(i, b1), gcol(j, b2)]
+        pt(i, b1, j, b2) = sgn * GA[grow(i, b1), gcol(j, b2)]
         return ExactRealCorrelationFunction(
-            [pt(i, :+, j, :+) for i in 0:N, j in 0:N],
-            [pt(i, :+, j, :-) for i in 0:N, j in 0:N],
-            [pt(i, :-, j, :+) for i in 0:N, j in 0:N],
-            [pt(i, :-, j, :-) for i in 0:N, j in 0:N])
+            [pt(i, :+, j, :+) for i in 1:N, j in 1:N],
+            [pt(i, :+, j, :-) for i in 1:N, j in 1:N],
+            [pt(i, :-, j, :+) for i in 1:N, j in 1:N],
+            [pt(i, :-, j, :-) for i in 1:N, j in 1:N])
     end
     out(c, br, fl) = _ifslot2(c, br, fl, :out)
     inn(c, br, fl) = _ifslot2(c, br, fl, :in)
@@ -266,13 +267,13 @@ function exact_bcs_Δt(f::AbstractBoundedFunction; β::Real, N::Int, t::Real,
     dd = blk((i, b) -> inn(i, b, 2), (j, b) -> out(j, b, 2))   # ā↓Δa↓
     ud = blk((i, b) -> inn(i, b, 1), (j, b) -> inn(j, b, 2))   # ā↑Δā↓（对产生）
     du = blk((i, b) -> out(i, b, 2), (j, b) -> out(j, b, 1))   # a↓Δa↑（对湮灭）
-    # 裸核契约：Schur 装配吸收的 −1 接口分辨率单位（幂零像 exp(−x̄x)，逐支撑
-    # 点逐支逐味；见 docstring 契约 4）构造期就地扣除——正常通道 uu/dd 的同支
-    # 等时对角 +1（容器点 2..N+1；ud/du 反常键无 plain-pair 位、无吸收）
+    # 裸核契约：Schur 装配吸收的 −1 接口分辨率单位（幂零像 exp(−x̄x)，逐胞
+    # 逐支逐味；见 docstring 契约 4）构造期就地扣除——正常通道 uu/dd 的同支
+    # 等时对角 +1（全部胞 c = 1..N，下标 1:size；ud/du 反常键无 plain-pair 位、无吸收）
     barefix(x::ExactRealCorrelationFunction) = begin
         pp = Matrix(x.G₊₊)
         mm = Matrix(x.G₋₋)
-        for m in (pp, mm), p in 2:size(pp, 1)
+        for m in (pp, mm), p in 1:size(pp, 1)
             m[p, p] += 1.0
         end
         ExactRealCorrelationFunction(pp, x.G₊₋, x.G₋₊, mm)

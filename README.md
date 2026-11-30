@@ -245,7 +245,7 @@ scheme 类型层（`ExactKernel`/`ExactEqualDistantKernel`）保留为恢复挂�
       无接口 Schur，仅消费浴模 + 调度；依赖 = 上一条迁移先行；两套 Z 闭式
       稠密 ν·Pf(G) vs 结构化 Π(1−n̄)·detBB 的机器等价须显式对拍钉死）；
       ② 备选 = 恒等式路 normdelta = ν/Pf(Δ̃)（Δ̃ = 容器块全反称补全 =
-      −G⁻¹；Pf(G) = 1/Pf(Δ̃) 精确无符号歧义；前提 = normal 浴 G⁻¹ 同味块
+      −G⁻¹；容器块 2026-11-30 去零占位起即 N×N 胞号基、无占位行列，直接补全；Pf(G) = 1/Pf(Δ̃) 精确无符号歧义；前提 = normal 浴 G⁻¹ 同味块
       严格零、补全规则 = 缺向 −transpose）。裁决均 = 离散谱 + 小 N 对拍
       现行稠密径机器精度；大 N 硬化 = log-Pf（Parlett–Reid 累积 log|主元| +
       符号）。BCS 同构拆法：ν = |c₀|^{2N}·a_edge·|Pf(B)|/Z_B 已是浴侧

@@ -228,11 +228,12 @@ function bcs_chain_dense_ref(εs::AbstractVector, Vs::AbstractVector, Δ::Number
     G = 0.5 .* (eff .- transpose(eff))
     Ginv = inv(G)
     GA = 0.5 .* (Ginv .- transpose(Ginv))
+    # 块下标 c = 1..N ↔ cell c（容器腿基 = 胞号，无零占位点；2026-11-30 去零占位，与 src 同步）
     function blk(grow, gcol)
-        pt(i, b1, j, b2) = (i == 0 || j == 0) ? zero(ComplexF64) : -GA[grow(i, b1), gcol(j, b2)]
+        pt(i, b1, j, b2) = -GA[grow(i, b1), gcol(j, b2)]
         return IFD.ExactRealCorrelationFunction(
-            [pt(i, :+, j, :+) for i in 0:N, j in 0:N], [pt(i, :+, j, :-) for i in 0:N, j in 0:N],
-            [pt(i, :-, j, :+) for i in 0:N, j in 0:N], [pt(i, :-, j, :-) for i in 0:N, j in 0:N])
+            [pt(i, :+, j, :+) for i in 1:N, j in 1:N], [pt(i, :+, j, :-) for i in 1:N, j in 1:N],
+            [pt(i, :-, j, :+) for i in 1:N, j in 1:N], [pt(i, :-, j, :-) for i in 1:N, j in 1:N])
     end
     out(c, br, fl) = islot(c, br, fl, :bar)
     inn(c, br, fl) = islot(c, br, fl, :eta)
@@ -243,11 +244,11 @@ function bcs_chain_dense_ref(εs::AbstractVector, Vs::AbstractVector, Δ::Number
         du=blk((i, b) -> out(i, b, 2), (j, b) -> out(j, b, 1)))
     # 裸核口径（2026-11-28，与 src exact_bcs_Δt 同约定、独立实现）：Schur 的
     # −1 接口分辨率吸收（幂零像 exp(−x̄x)，逐支撑点逐支逐味）就地扣除——
-    # uu/dd 同支等时对角 +1（容器点 2..N+1；ud/du 反常键无吸收）
+    # uu/dd 同支等时对角 +1（全部胞 c = 1..N，下标 1:size；ud/du 反常键无吸收）
     function barefix(x)
         pp = Matrix(x.G₊₊)
         mm = Matrix(x.G₋₋)
-        for m in (pp, mm), p in 2:size(pp, 1)
+        for m in (pp, mm), p in 1:size(pp, 1)
             m[p, p] += 1.0
         end
         IFD.ExactRealCorrelationFunction(pp, x.G₊₋, x.G₋₊, mm)

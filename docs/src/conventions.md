@@ -12,6 +12,11 @@
 | 实时（闭 Keldysh） | `Δt(bath; N, t)` | 正支 0→t + 反支 t→0 | 每支 N+1 节点 ``t_a=a\,\delta t``，``\delta t=t/N`` |
 | 混合（Kadanoff L） | `Δm(bath; Nτ, Nt, t)` | τ 段接闭 Keldysh | τ: Nτ 节点；Keldysh 每支 Nt+1 节点 |
 
+上表是冻结核点值容器的网格。严格核容器（`ExactRealCorrelationFunction`；
+`exact_fermionic_Δt` / `exact_bcs_Δt`，或 `Δt(bath; scheme=ExactEqualDistantKernel(s))`）
+不同：每支 **N 点 = 胞号 c = 1..N**，没有 t = 0 / t = T 端点的占位行与列——
+块下标 c ↔ 消费侧格点的片号 c（2026-11-30 去零占位；见 [ExactKernel Contract](@ref)）。
+
 ## contour_ordering：节点统一序
 
 `contour_ordering(x) -> Vector{Tuple{Symbol,Int}}` 给出轮廓节点的统一序

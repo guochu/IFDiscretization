@@ -172,11 +172,14 @@ const δt_B = 0.3
         # 小 Δ 下反常交叉块幅度随 Δ 缩（连续归零的粗界）
         kern3, _ = bcs_kernel(fd, 2, 3, 0.001; t=0.6)
         @test maximum(abs.(branch(kern3.ud, :+, :+))) < 0.05
-        # 点 1（ρ₀ 端）置零，核支撑 = 点 2..N+1（与费米核同构）
+        # 容器腿基 = 胞号 c = 1..N（2026-11-30 去零占位：块是 N×N，没有置零的首行首列——此前断言
+        # 「点 1 置零」）。单模浴的四块在全部分支对上稠密无零（9/9 非零）⟹ 首行 / 首列不再恒零。
+        # 裸核 +1（抵消 Schur 装配隐含的 −1，对角不 ≈ 1）是否落在首胞由端到端证书 T8（Z≡1）与
+        # T0d（对独立 Fock 稠密参照）钉住，不在此处按数值判
         for blk in (kern1.uu, kern1.dd, kern1.ud, kern1.du), b1 in (:+, :-), b2 in (:+, :-)
             Bk = branch(blk, b1, b2)
-            @test count(!iszero, Bk[1, :]) + count(!iszero, Bk[:, 1]) == 0
-            @test any(!iszero, Bk[end, :]) || any(!iszero, Bk[:, end])
+            @test size(Bk) == (3, 3)
+            @test all(!iszero, Bk)
         end
     end
 

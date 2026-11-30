@@ -7,7 +7,8 @@
 # =============================================================================
 # ------------------------------ 实时 ------------------------------
 
-"腿位（节点 j0 = 0..N；+ 支在前，支内 (a, ā) 相邻），1-based"
+"腿位（接口槽节点 j0；+ 支在前，支内 (a, ā) 相邻），1-based。带踢路径（test/exact/_kicks_helper.jl）
+用节点 j0 = 0..N（节点 0 活）；裸核用 j0 = c − 1 ↔ 胞 c = 1..N（容器腿基 = 胞号，2026-11-30 起无零占位）"
 _exrt_legpos(j0::Int, br::Symbol, ā::Bool) = 4 * j0 + (br === :+ ? 0 : 2) + (ā ? 2 : 1)
 
 """
@@ -28,7 +29,7 @@ _exrt_legpos(j0::Int, br::Symbol, ā::Bool) = 4 * j0 + (br === :+ ? 0 : 2) + (ā
 3. **归一契约**：`Z = 轮廓收缩 × normdelta`（比值观测量严格相消）；
    `normdelta = ν·Pf(G)`，ν = 浴链配分比 `det(I+BRB†)/det(I+R)`。
 4. **裸核契约（2026-11-28）**：核为**测度自由**（bare）二次型——FormB 消元的
-   Schur 装配天然在 (+,+)/(-,-) 同支等时对角接触位（支撑点 2..N+1，逐支逐带）
+   Schur 装配天然在 (+,+)/(-,-) 同支等时对角接触位（逐胞 c = 1..N，逐支逐带）
    吸收一个 −1 接口分辨率单位（幂零像 `exp(−x̄x) = 1 − x̄x`，挂接口结构、不挂
    浴模数/μ/β），构造期就地扣除（对角 +1），核值 = 物理裸 IF 双线性型 ⟹
    核在双线性型层**可加**（独立浴联合核 = 各浴核相加 + normdelta 相乘；同一带
@@ -45,9 +46,9 @@ W = e^{−i·cell·h} 缝合、热边 e^{−βε} 进 bath 块；Schur 消 bath 
 `Δ = −antisym(G⁻¹)`。
 
 # 腿基与谱
-腿基 = 轮廓点 1..N+1 × ± × (a, ā)（与带踢路径同 legpos 布局）；仅点 1
-（t = 0 / ρ₀ 端）置零，Δ 支撑 = 点 2..N+1（点 p+1 ↔ 接口槽 p = cell p）；
-消费者的开放端恒等窗（格点 N+2）在容器之外，由消费侧零填充。
+腿基 = 胞 c = 1..N × ± × (a, ā)，与接口槽同号（`_exrt_legpos(c − 1, …)`；块下标 c ↔ cell c，
+= 消费侧格点的片号 c）。容器**没有零占位点**（2026-11-30 去零占位；此前 = N+1 点、点 1 恒零，
+消费侧要取子块 [2:N+1, 2:N+1]）——消费侧直接拷块即可；开放端恒等窗（若有）在容器之外。
 离散谱（DiracDelta/DiscreteSpectrum）物理模式直取——核对该离散链机器
 精确；连续谱 gfsolver 求积节点离散（GL-M，收敛到连续极限）。
 
@@ -60,6 +61,7 @@ W = e^{−i·cell·h} 缝合、热边 e^{−βε} 进 bath 块；Schur 消 bath 
 """
 function exact_fermionic_Δt(f::AbstractBoundedFunction; β::Real, N::Int, t::Real,
                             μ::Real=0, gfsolver::ToulouseSolver=EDToulouseSolver(64))
+    N >= 1 || throw(ArgumentError("N ≥ 1（got N = $N）"))
     M = _nbath(gfsolver)
     Es, Vsq, wΓ = _quad_nodes(f, μ, M)
     keep = wΓ .> 0                      # 剔除谱为零区域的节点（死模不改配分）
@@ -128,20 +130,23 @@ function exact_fermionic_Δt(f::AbstractBoundedFunction; β::Real, N::Int, t::Re
     Ginv = inv(G)
     GA = (Ginv .- transpose(Ginv)) ./ 2
     sgn = -1                            # FormB elim_sign：exp(−½jᵀG⁻¹j) 的整体负号
-    L = 4 * (N + 1)
+    # 容器腿基 = 胞号（接口槽同号）：legpos 下标 c − 1 = 0..N−1，无零占位点（2026-11-30 去零占位；
+    # 此前 L = 4(N+1)、散进 _exrt_legpos(c, …)，点 1 恒零）。散进循环保持显式重排（跳过零元留 +0.0，
+    # 与旧块 [2:end, 2:end] 逐位含 ±0 相同）
+    L = nif                              # 4N
     Δ = zeros(ComplexF64, L, L)
     for c in 1:N, br in (:+, :-), c2 in 1:N, br2 in (:+, :-)
         v = sgn * GA[_formb_partner(c, br, :bar), _formb_partner(c2, br2, :eta)]
         iszero(v) && continue
-        Δ[_exrt_legpos(c, br, true), _exrt_legpos(c2, br2, false)] = v
+        Δ[_exrt_legpos(c - 1, br, true), _exrt_legpos(c2 - 1, br2, false)] = v
     end
-    # 裸核契约：Schur 装配吸收的 −1 接口分辨率单位（每支撑点 2..N+1 每支的
+    # 裸核契约：Schur 装配吸收的 −1 接口分辨率单位（每胞 c = 1..N 每支的
     # 幂零像 exp(−x̄x)，见 docstring 契约 4）构造期就地扣除（同支等时对角 +1）
     for c in 1:N, br in (:+, :-)
-        Δ[_exrt_legpos(c, br, true), _exrt_legpos(c, br, false)] += 1.0
+        Δ[_exrt_legpos(c - 1, br, true), _exrt_legpos(c - 1, br, false)] += 1.0
     end
-    basis = [GrassmannContourIndex(j0 + 1, br, 1, c)
-             for j0 in 0:N for br in (:+, :-) for c in (false, true)]
+    basis = [GrassmannContourIndex(c, br, 1, cj)
+             for c in 1:N for br in (:+, :-) for cj in (false, true)]
     return _strict_real_from_legpos(basis, Δ), ν * _formb_pfaffian(G)
 end
 

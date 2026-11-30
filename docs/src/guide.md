@@ -42,6 +42,9 @@ G₊₋ = branch(corr; b1 = :+, b2 = :-)        # Keldysh 交叉块 (N+1)×(N+1)
 G₊τ = branch(corr; b1 = :+, b2 = :τ)        # 混合交叉块 (Nt+1)×Nτ
 ```
 
+严格核（`Δt(bF; N, t, scheme = ExactEqualDistantKernel())` → `ExactRealCorrelationFunction`）
+的各分支块是 N×N：腿基 = 胞号 c = 1..N，没有端点占位点。
+
 Matsubara 频域数据可直变换到虚时网格：
 
 ```julia

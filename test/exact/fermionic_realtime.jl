@@ -65,7 +65,8 @@ end
     full_delta(kern) -> Matrix
 
 测试侧稠密重建：ExactRealCorrelationFunction 的四块 → legpos 全矩阵
-（4(N+1)²，行 = ā 腿、列 = a 腿；ifmatrix 层删除后由测试侧承担装配）。
+（(4n)²，n = 容器点数——裸核 n = N（腿基 = 胞号，2026-11-30 去零占位）；带踢 helper n = N+1，
+节点 0 活；行 = ā 腿、列 = a 腿；ifmatrix 层删除后由测试侧承担装配）。
 """
 function full_delta(kern)
     n = size(kern, 1)
