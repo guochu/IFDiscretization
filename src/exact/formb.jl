@@ -2,9 +2,10 @@
 # exact/formb.jl —— FormB（形态 B）消元原语（实轴严格核族共享，内部符号）
 #
 # 费米（fermions/exact/real.jl）与 BCS（bcs/exact/realtime.jl）两处的共享底层：
-# 反对称占位 / Q kernel 缝合 / 数值 Pfaffian / 谱离散，以及 BCS 粒子字典链专用的
-# Gaussian cell 重叠闭式（`_formb_gauss_cell`）与块三对角 + 角块 Schur 求解
-# （`_formb_chain_schur`，2026-11-26）。原语维度无关。契约与金标准：
+# 反对称占位 / Q kernel 缝合 / 数值 Pfaffian / 谱离散，以及 Gaussian cell 重叠闭式
+# （`_formb_gauss_cell`）与块三对角 + 角块 Schur 求解（批式核心
+# `_formb_chain_schur_batched` + 稠密包装 `_formb_chain_schur`；2026-11-26 落地、
+# 2026-12-02 批式化）。原语维度无关。契约与金标准：
 #   - 费米实时：test/exact/fermionic_realtime.jl
 #   - BCS 实时：test/exact/bcs_realtime.jl
 # =============================================================================
@@ -128,19 +129,30 @@ function _formb_gauss_cell(h::Matrix{ComplexF64}, D::Matrix{ComplexF64}, δt::Re
     return u, v, w, c0sq
 end
 
-# --------------------- 块三对角 + 角块 Schur 求解（BCS 粒子字典链的浴块；2026-11-26） ---------------------
+# --------------------- 块三对角 + 角块 Schur 求解（BCS 粒子字典链的浴块；2026-11-26；
+#                        2026-12-02 批式化：列批 solve → 逐批 Woodbury → 立即收缩） ---------------------
 
-"""块三对角 + 角块的 Schur 求解（浴块 B 沿轮廓 = 位置块对角 + 相邻位置耦合 + 热边角块）：
+"""块三对角 + 角块 Schur 求解的批式核心（费米实时核与 BCS 核共用引擎）：
 
     B = T + Σ_{a,b}R[a,b]·(e_{rws[a]}e_{cls[b]}ᵀ − e_{cls[b]}e_{rws[a]}ᵀ)
     T = 块三对角：对角块 D[q]、下块 L[q] = T[q, q−1]（q = 2..Q），上块 = −L[q]ᵀ
 
 `ℓ[q]`（nb×nb）= 下块的 (out, in) 象限（其余象限恒零——相邻位置只经 cell 的 (out,in)
-条目耦合，`nb` = 块内 out/in 腿数）。返回 `(X, logdetB)`：X = B⁻¹·Ct、log|det B|。
-逐块部分主元 LU（O(Q·nb³)）+ 角块 Woodbury（|rws| = |cls| = nb）。"""
-function _formb_chain_schur(D::Vector{Matrix{ComplexF64}}, ℓ::Vector{Matrix{ComplexF64}},
-                            R::Matrix{ComplexF64}, rws::Vector{Int}, cls::Vector{Int},
-                            Ct::Matrix{ComplexF64})
+条目耦合，`nb` = 块内 out/in 腿数）。接口 RHS 共 `m` 列，分批 solve → 逐批 Woodbury
+→ 交 `consume!(acc, Xb, cols)` 立即收缩（`rhs!(yq, q, cols)` 填位置 q 块的 RHS 列，
+nb4 × |cols|；`Xb` = 该批 B⁻¹·rhs 列，已含 Woodbury 修正）——不物化整块 X。
+`rhs!` 会被**重复调用**（每批前推/回代各一次）⟹ 必须**幂等**（绝对写入、无副作用）。
+峰值内存 = LU 因子 O(Q·nb4²) + W0 O(Q·nb4·nb) + 批级工作集 O(批 × (nb4 + nb)·Q)。
+逐块部分主元 LU（O(Q·nb4³)）+ 角块 Woodbury。返回 `(acc, log|det B|)`。
+
+⚠️ **`lu!` 就地销毁 D[q]**（q = 1 对角块按本名改写，源码注明「D[q] 之后不再使用」）：
+同一函数体第二次调用（如 Pfaffian 侧再消一次浴）必须重建 D——O(Q·nb4²) 便宜。
+列独立 ⟹ 批划分任意（批式核心与物化整块逐位同值，探针
+debug/exact_dt_scaling/probe_batched.jl S1b 对拍钉定）。"""
+function _formb_chain_schur_batched(consume!::Fc, acc::Matrix{ComplexF64}, m::Int,
+                                    D::Vector{Matrix{ComplexF64}}, ℓ::Vector{Matrix{ComplexF64}},
+                                    R::Matrix{ComplexF64}, rws::Vector{Int}, cls::Vector{Int},
+                                    rhs!::Fr; colsbatch::Int=0) where {Fc,Fr}
     Q = length(D)
     nb = length(rws)
     length(cls) == nb || throw(DimensionMismatch("角块行列选择子长度不等"))
@@ -150,70 +162,106 @@ function _formb_chain_schur(D::Vector{Matrix{ComplexF64}}, ℓ::Vector{Matrix{Co
     all((Q - 1) * nb4 .< cls .<= Q * nb4) || throw(ArgumentError("角块列腿须落在末位置块内"))
     ldet = 0.0
     # 块 LU：D̃_q = D_q + L_q·D̃_{q−1}⁻¹·L_qᵀ（L 只剩 (out,in) 象限 ⟹ 修正只落 (out,out) 象限）
+    # 缓冲跨位置复用（rhsB 先装 L_qᵀ 非零部分、ldiv! 后变 X；fresh = 带修正的 Dq 副本——
+    # LU 因子须持独立矩阵 ⟹ fresh 逐位置新分配且**存活于 F**，其余零中间分配）
+    rhsB = zeros(ComplexF64, nb4, nb)
     F = Vector{typeof(lu(D[1]))}(undef, Q)
     for q in 1:Q
         Dq = D[q]
         if q ≥ 2
-            rhs = [zeros(ComplexF64, nb, nb); transpose(ℓ[q])]      # L_qᵀ 的非零部分（in 行）
-            X = F[q-1] \ rhs                                          # nb4 × nb
-            Dq = Dq .+ [ℓ[q] * X[nb+1:end, :] zeros(ComplexF64, nb, nb); zeros(ComplexF64, nb, nb4)]
+            fill!(rhsB, 0.0)
+            rhsB[nb+1:nb4, :] .= transpose(ℓ[q])                    # L_qᵀ 的非零部分（in 行）
+            ldiv!(F[q-1], rhsB)                                       # rhsB ← X（nb4 × nb）
+            fresh = zeros(ComplexF64, nb4, nb4)
+            copyto!(fresh, Dq)
+            mul!(view(fresh, 1:nb, 1:nb), ℓ[q], view(rhsB, nb+1:nb4, 1:nb), 1.0, 1.0)
+            F[q] = lu!(fresh)                                         # 就地：D[q] 之后不再使用
+        else
+            F[q] = lu!(Dq)
         end
-        F[q] = lu!(Dq)                                                # 就地：D[q] 之后不再使用
         ldet += logabsdet(F[q])[1]
     end
-    # T⁻¹[Ct | E_rws | E_cls]（列分批，内存有界）
-    m = size(Ct, 2)
-    ncol = m + 2nb
-    X0 = zeros(ComplexF64, nb4 * Q, ncol)
-    batch = max(1, cld(4 * 2^20, nb4 * Q * 16))                       # ~4 MB / 批
-    for c0 in 1:batch:ncol
-        cols = c0:min(c0 + batch - 1, ncol)
-        nb_c = length(cols)
-        Yq = Vector{Matrix{ComplexF64}}(undef, Q)
-        Zq = Vector{Matrix{ComplexF64}}(undef, Q)
+    # T 的原始列批求解（前推 + 后推；未含角块 Woodbury；列独立 ⟹ 批划分任意）。
+    # 内存设计：批级工作缓冲 X0/Zins/zbuf **跨批复用**（无每批分配垃圾）；前推只存
+    # 各位置 z 的 ins 半（Zins，Q·nb × 批——修正项 ℓ·z 只用 ins 半），全 z 走单缓冲
+    # 逐位置复用；回代的 y_q 由 fillrhs! 再生成（幂等：绝对写入、无副作用）+ Zins +
+    # x_{q+1} 的 out 行重建 ⟹ 不留 Q·nb4 × 批 的 Yq/Zq 全量工作集
+    function sweep!(fillrhs!, X0, Zins, zbuf, cols)
+        nc = length(cols)
         for q in 1:Q
-            yq = zeros(ComplexF64, nb4, nb_c)
-            for (j, col) in enumerate(cols)
-                col ≤ m && (yq[:, j] .= Ct[(q - 1) * nb4 + 1:q * nb4, col])
+            zq = view(zbuf, :, 1:nc)
+            fill!(zq, 0.0)                                            # 回调只写非零条目——复用缓冲须清零
+            fillrhs!(zq, q, cols)
+            if q ≥ 2                                                  # L_q·z_{q−1}（只剩 out 行；β=1 原地减，无临时分配）
+                mul!(view(zbuf, 1:nb, 1:nc), ℓ[q], view(Zins, (q - 2) * nb+1:(q - 1) * nb, 1:nc), -1.0, 1.0)
             end
-            if q == 1
-                for a in 1:nb
-                    j = findfirst(==(m + a), cols)
-                    j === nothing || (yq[rws[a], j] = 1.0)
-                end
-            end
-            if q == Q
-                for a in 1:nb
-                    j = findfirst(==(m + nb + a), cols)
-                    j === nothing || (yq[cls[a] - (Q - 1) * nb4, j] = 1.0)
-                end
-            end
-            if q ≥ 2
-                yq[1:nb, :] .-= ℓ[q] * Zq[q-1][nb+1:end, :]           # L_q·z_{q−1}（只剩 out 行）
-            end
-            Yq[q] = yq
-            Zq[q] = F[q] \ yq
+            ldiv!(F[q], zq)                                           # z_q 就地
+            view(Zins, (q - 1) * nb+1:q * nb, 1:nc) .= view(zbuf, nb+1:nb4, 1:nc)
         end
         for q in Q:-1:1
-            rhs = Yq[q]
-            if q < Q
-                xout = X0[q * nb4 + 1:q * nb4 + nb, cols]             # x_{q+1} 的 out 行
-                rhs[nb+1:end, :] .+= transpose(ℓ[q+1]) * xout        # L_{q+1}ᵀ·x_{q+1}（只剩 in 行）
+            dst = view(X0, (q - 1) * nb4 + 1:q * nb4, 1:nc)
+            fill!(dst, 0.0)                                           # X0 跨批复用 ⟹ 清零（回调只写非零条目）
+            fillrhs!(dst, q, cols)
+            if q ≥ 2
+                mul!(view(X0, (q - 1) * nb4+1:(q - 1) * nb4 + nb, 1:nc),
+                     ℓ[q], view(Zins, (q - 2) * nb+1:(q - 1) * nb, 1:nc), -1.0, 1.0)
             end
-            X0[(q - 1) * nb4 + 1:q * nb4, cols] .= F[q] \ rhs
+            if q < Q
+                mul!(view(X0, (q - 1) * nb4 + nb+1:q * nb4, 1:nc),
+                     transpose(ℓ[q+1]), view(X0, q * nb4+1:q * nb4 + nb, 1:nc), 1.0, 1.0)
+            end
+            ldiv!(F[q], dst)                                          # x_q 就地
         end
+        X0
     end
-    # Woodbury：B = T + W·Yᵀ，W = [E_rws, E_cls]，Y = [E_cls·Rᵀ | −E_rws·R]
-    W0 = X0[:, m+1:m+2nb]                                              # T⁻¹W
-    Yt = zeros(ComplexF64, 2nb, nb4 * Q)
-    for a in 1:nb, b in 1:nb
-        Yt[a, cls[b]] += R[a, b]
-        Yt[nb + a, rws[b]] -= R[b, a]
+    function cornerfill!(yq, q, cols)
+        for a in 1:nb
+            if q == 1
+                j = findfirst(==(a), cols);  j === nothing || (yq[rws[a], j] = 1.0)
+            elseif q == Q
+                j = findfirst(==(nb + a), cols); j === nothing || (yq[cls[a] - (Q - 1) * nb4, j] = 1.0)
+            end
+        end
+        yq
     end
-    S = I + Yt * W0
-    FS = lu(S)
-    X = X0[:, 1:m] .- W0 * (FS \ (Yt * X0[:, 1:m]))
-    return X, ldet + logabsdet(FS)[1]
+    cb = colsbatch > 0 ? colsbatch : clamp(cld(128 * 2^20, 16 * nb4 * Q), 1, m)   # 批 ~128 MB（BLAS 效率与峰值内存折中）
+    nbuf = max(cb, 2nb)                                               # 角块批固定 2nb 列 ⟹ 缓冲按大者开
+    X0 = zeros(ComplexF64, nb4 * Q, nbuf)                             # 批级缓冲（跨批复用；短批用 1:nc 视图）
+    Zins = zeros(ComplexF64, nb * Q, nbuf)
+    zbuf = zeros(ComplexF64, nb4, nbuf)
+    W0M = zeros(ComplexF64, nb4 * Q, nbuf)
+    sweep!(cornerfill!, X0, Zins, zbuf, 1:2nb)
+    W0 = X0[:, 1:2nb]                                                 # T⁻¹·[E_rws | E_cls]（角块列副本，跨批稳定）
+    # Woodbury：B = T + W·Yt（W = [E_rws, E_cls]、Yt = [E_cls·Rᵀ | −E_rws·R]）。
+    # Yt 只有 2nb·nb 个非零 ⟹ 角块应用按稀疏式取行 Yt·A = [R·A[cls, :]; −Rᵀ·A[rws, :]]，
+    # 省 O(Q·nb4·nb·nc) 的稠密 gemm 与 2nb×nb4Q 存储（FS 的算式同值、舍入路径微移 ≤ ulp）
+    YW = [R * W0[cls, :]; -transpose(R) * W0[rws, :]]                 # = Yt·W0（2nb × 2nb）
+    FS = lu(I + YW)
+    for c0 in 1:cb:m
+        cols = c0:min(c0 + cb - 1, m)
+        nc = length(cols)
+        sweep!(rhs!, X0, Zins, zbuf, cols)
+        YA = [R * X0[cls, 1:nc]; -transpose(R) * X0[rws, 1:nc]]       # = Yt·X0（2nb × nc）
+        mul!(view(W0M, :, 1:nc), W0, FS \ YA)                         # Woodbury 修正项
+        X0v = view(X0, :, 1:nc)
+        X0v .-= view(W0M, :, 1:nc)
+        consume!(acc, X0v, cols)
+    end
+    return acc, ldet + logabsdet(FS)[1]
+end
+
+"""块三对角 + 角块的 Schur 求解（稠密 Ct 接口；物化整块 X = B⁻¹·Ct，O(Q·nb4·m) 内存——
+批式核心 `_formb_chain_schur_batched` 的稠密包装）。返回 `(X, logdetB)`。
+⚠️ `lu!` 就地销毁 D[q]——同一函数体第二次调用必须重建 D（见批式核心 docstring）。"""
+function _formb_chain_schur(D::Vector{Matrix{ComplexF64}}, ℓ::Vector{Matrix{ComplexF64}},
+                            R::Matrix{ComplexF64}, rws::Vector{Int}, cls::Vector{Int},
+                            Ct::Matrix{ComplexF64})
+    nb4 = size(D[1], 1)
+    m = size(Ct, 2)
+    X = Matrix{ComplexF64}(undef, nb4 * length(D), m)
+    rhs!(yq, q, cols) = (@views yq .= Ct[(q - 1) * nb4 + 1:q * nb4, cols])
+    consume!(acc, Xb, cols) = (@views acc[:, cols] .= Xb; acc)
+    return _formb_chain_schur_batched(consume!, X, m, D, ℓ, R, rws, cls, rhs!)
 end
 
 # ------------------------------ 谱离散（原 eigensolve.jl；GL-M 求积节点，

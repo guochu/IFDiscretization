@@ -162,6 +162,100 @@ function ed_chain(f::AbstractBoundedFunction, order::Int, N::Int, t::Real, β::R
     return real(Z), real(n̄)
 end
 
+# =============================================================================
+# 稠密 Schur 参照（2026-12-02 线性装配换代留档，纪律②：直接参照不加速）——
+# exact_fermionic_Δt 的 2026-11-22 ~ 2026-12-01 函数体逐字搬移：FormB 全 Gaussian
+# （接口 4N + 浴 2K(2N+1) 腿）稠密物化后 `B \ transpose(C)` 消浴，N 点胞号读出。
+# O((KN)³) 时间 / O((KN)²) 内存——只作小 N 机器等价参照，勿用于大规模
+# （生产点 N=128·K=64 实报 ~51 s / ~18 GB；现发布路径 = 块三对角 + 角块结构化
+# 消浴，见 src/fermions/exact/real.jl `_formb_chain_schur_batched`）。
+# =============================================================================
+function _exrt_formb_kernel_dense(f::AbstractBoundedFunction; β::Real, N::Int, t::Real,
+                                  μ::Real=0, gfsolver::ToulouseSolver=EDToulouseSolver(64))
+    N >= 1 || throw(ArgumentError("N ≥ 1（got N = $N）"))
+    M = IFD._nbath(gfsolver)
+    Es, Vsq, wΓ = IFD._quad_nodes(f, μ, M)
+    keep = wΓ .> 0                      # 剔除谱为零区域的节点（死模不改配分）
+    εs = Es[keep]
+    Vs = Vsq[keep]
+    K = length(εs)
+    K >= 1 || throw(ArgumentError("谱在支撑上的积分为零（或非正）"))
+    δt = Float64(t) / N
+    cells = fill(δt, N)
+    nif = 4 * N
+    total = nif + 2K * (2N + 1)
+    A = zeros(ComplexF64, total, total)
+    h = zeros(ComplexF64, K + 1, K + 1)
+    for k in 1:K
+        h[1, k+1] = conj(Vs[k])
+        h[k+1, 1] = Vs[k]
+        h[k+1, k+1] = εs[k]
+    end
+    Us = [exp(-1im * cell .* h) for cell in cells]
+    cursor = nif
+    pair_data = NamedTuple[]
+    for label in (:trace_final, :forward, :backward)
+        count = label === :trace_final ? 1 : N
+        for step in 0:(count - 1)
+            bars = collect((cursor + 1):(cursor + K))
+            etas = collect((cursor + K + 1):(cursor + 2K))
+            push!(pair_data, (bars = bars, etas = etas))
+            cursor += 2K
+        end
+    end
+    trace_pair = pair_data[1]
+    forward_pairs = pair_data[2:(N + 1)]
+    backward_pairs = pair_data[(N + 2):end]
+    for step in 0:(N - 1)
+        input_pair = forward_pairs[step + 1]
+        output_pair = step == N - 1 ? trace_pair : forward_pairs[step + 2]
+        IFD._formb_qadd!(A, IFD._formb_ifslot(step + 1, :+, :bar), IFD._formb_ifslot(step + 1, :+, :eta),
+                         output_pair.bars, input_pair.etas, Us[step + 1];
+                         trace_bra = (step == N - 1))
+    end
+    for step in 0:(N - 1)
+        output_pair = backward_pairs[step + 1]
+        input_pair = step == N - 1 ? trace_pair : backward_pairs[step + 2]
+        IFD._formb_qadd!(A, IFD._formb_ifslot(step + 1, :-, :bar), IFD._formb_ifslot(step + 1, :-, :eta),
+                         output_pair.bars, input_pair.etas, adjoint(Us[step + 1]))
+    end
+    thermal = Diagonal(exp.(Float64(β) .* (.-εs)))
+    for i in 1:K, j in 1:K
+        IFD._formb_put!(A, forward_pairs[1].bars[i], backward_pairs[1].etas[j], thermal[i, j])
+    end
+    for pair in pair_data, mode in 1:K
+        IFD._formb_put!(A, pair.bars[mode], pair.etas[mode], -1.0)
+    end
+    E = A[1:nif, 1:nif]
+    C = A[1:nif, nif+1:end]
+    B = A[nif+1:end, nif+1:end]
+    effective = E + C * (B \ transpose(C))
+    G = 0.5 .* (effective .- transpose(effective))
+    # ν：浴链配分比（det 形式 O(K³)；B 的链乘序 = cells 升序左乘，与认证参照一致）
+    Bprod = Matrix{ComplexF64}(I, K, K)
+    for c in 1:N
+        Bprod = Us[c][2:end, 2:end] * Bprod
+    end
+    R = Diagonal(exp.(Float64(β) .* (.-εs)))
+    ν = det(I + Bprod * R * Bprod') / det(I + R)
+    Ginv = inv(G)
+    GA = (Ginv .- transpose(Ginv)) ./ 2
+    sgn = -1                            # FormB elim_sign：exp(−½jᵀG⁻¹j) 的整体负号
+    L = nif                              # 4N；腿基 = 胞号（接口槽同号，无零占位点）
+    Δ = zeros(ComplexF64, L, L)
+    for c in 1:N, br in (:+, :-), c2 in 1:N, br2 in (:+, :-)
+        v = sgn * GA[IFD._formb_partner(c, br, :bar), IFD._formb_partner(c2, br2, :eta)]
+        iszero(v) && continue
+        Δ[IFD._exrt_legpos(c - 1, br, true), IFD._exrt_legpos(c2 - 1, br2, false)] = v
+    end
+    for c in 1:N, br in (:+, :-)
+        Δ[IFD._exrt_legpos(c - 1, br, true), IFD._exrt_legpos(c - 1, br, false)] += 1.0
+    end
+    basis = [GrassmannContourIndex(c, br, 1, cj)
+             for c in 1:N for br in (:+, :-) for cj in (false, true)]
+    return IFD._strict_real_from_legpos(basis, Δ), ν * IFD._formb_pfaffian(G)
+end
+
 # ================================= 测试 =================================
 const β = 2.0
 const t_T = 0.8
@@ -315,6 +409,45 @@ const εd = 0.3
             k2 = _exrt_strict_kernel_dense(f16, cells, β, 0.0, M, kicks)
             @test k1[1] ≈ k2[1] atol=1e-12 rtol=1e-9
             @test abs(k1[2] - k2[2]) < 1e-9 * abs(k2[2])
+        end
+    end
+
+    # ---- 结构化消浴互检（2026-12-02 线性装配换代）：发布路径 vs 稠密 Schur 参照 ----
+    # 不同舍入路径 ⟹ isapprox 级（探针实测 ≤5.7e-16，容差 1e-12 余量 3 个量级）；
+    # 直接参照 = `_exrt_formb_kernel_dense`（现行函数体逐字留档，无结构化恒等式）
+    @testset "结构化消浴 vs 稠密参照（三谱 × 两 μ，块与 normdelta ≤ 1e-12）" begin
+        fd0 = DiracDelta(ω=0.8, α=0.4)                          # K=1 非对称单模
+        fdisc = DiscreteSpectrum([-0.7, 1.3], [0.2025, 0.36])   # 非对称双线
+        fgl = semicircular(1.0)                                 # 连续谱（GL-8）
+        for (f, M, tag) in ((fd0, 1, "DiracDelta K=1"), (fdisc, 2, "双线 K=2"), (fgl, 8, "GL-8"))
+            for N in (1, 2, 4, 8, 16), μv in (0.0, 0.3)
+                t = 0.3 * N                                     # δt = 0.3 固定（探针验证条件）
+                k1, nd1 = exact_fermionic_Δt(f; β=β, N=N, t=t, μ=μv,
+                                             gfsolver=IFD.EDToulouseSolver(M))
+                k2, nd2 = _exrt_formb_kernel_dense(f; β=β, N=N, t=t, μ=μv,
+                                                   gfsolver=IFD.EDToulouseSolver(M))
+                dev = maximum(abs.(reduce(hcat, [vec(branch(k1, b1, b2) .- branch(k2, b1, b2))
+                                                 for (b1, b2) in ((:+, :+), (:+, :-), (:-, :+), (:-, :-))])))
+                @test dev < 1e-12
+                @test abs(nd1 - nd2) < 1e-12 * max(1.0, abs(nd2))
+            end
+        end
+    end
+
+    @testset "结构化消浴边角：N=1 / K=1 / μ 平移非对称谱（无新增守卫）" begin
+        # 路线 A 主体不受 u = U[1,1] ≈ 0 影响（E 块不可逆只在备选 Phase E 的
+        # Woodbury 有害——裁决①后无切换面，不引入守卫；计划 §6.6）
+        fdisc3 = DiscreteSpectrum([-1.3, 0.2, 0.8], [0.2025, 0.11, 0.36])
+        for (f, M, N, μv, tv) in ((DiracDelta(ω=0.8, α=0.4), 1, 1, 0.25, 0.8),
+                                  (fdisc3, 2, 1, 0.0, 0.3),
+                                  (fdisc3, 2, 2, 0.5, 0.6),      # 大 μ 平移（非对称）
+                                  (bounded(ω -> 1.0 + 0.5ω, -1.0, 1.0), 3, 3, 0.0, 0.9))
+            k1, nd1 = exact_fermionic_Δt(f; β=β, N=N, t=tv, μ=μv, gfsolver=IFD.EDToulouseSolver(M))
+            k2, nd2 = _exrt_formb_kernel_dense(f; β=β, N=N, t=tv, μ=μv, gfsolver=IFD.EDToulouseSolver(M))
+            dev = maximum(abs.(reduce(hcat, [vec(branch(k1, b1, b2) .- branch(k2, b1, b2))
+                                             for (b1, b2) in ((:+, :+), (:+, :-), (:-, :+), (:-, :-))])))
+            @test dev < 1e-12
+            @test abs(nd1 - nd2) < 1e-12 * max(1.0, abs(nd2))
         end
     end
 

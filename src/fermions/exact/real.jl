@@ -38,12 +38,17 @@ _exrt_legpos(j0::Int, br::Symbol, ā::Bool) = 4 * j0 + (br === :+ ? 0 : 2) + (ā
    **不得**再乘接口分辨率反测度（counter_c ±1 均错——2026-11-22 的 compact
    标定 `counter_c = +1` 随本裸核契约退役）。
 
-# 构造（形态 B / FormB 消元）
+# 构造（形态 B / FormB 消元；块三对角 + 角块结构化装配）
 接口槽（c = 1..N × 支 × (bar, eta)）+ bath 配对（trace_final + forward(N) +
-backward(N)，每对 (γ̄,γ) 测度 −1）的总 Gaussian 经耦合演化
-W = e^{−i·cell·h} 缝合、热边 e^{−βε} 进 bath 块；Schur 消 bath 块
-`effective = E + C·(B\\Cᵀ)`，反对称化 `G = antisym(effective)`，读矩阵
-`Δ = −antisym(G⁻¹)`。
+backward(N)，每对 (γ̄,γ) 测度 −1）的总 Gaussian 经耦合演化 W = e^{−i·δt·h₀} 缝合
+（均匀 cell ⟹ 一次 h₀ 本征分解生成全部传播子）、热边 e^{−βε} 进 bath 块；
+bath 块沿轮廓 = 块三对角 + 热边角块，经 `_formb_chain_schur_batched` 结构化消浴
+（逐块部分主元 LU + 角块 Woodbury，O(N·K³) 时间 / O(N·K² + 批) 内存；接口 C 稀疏
+存储、列批 solve → 立即收缩——BCS 粒子字典核同引擎），
+`G = antisym(E + C·B⁻¹·Cᵀ)`，读矩阵 `Δ = −antisym(G⁻¹)`。装配主体对 N 线性；
+残余 O(N³) = 接口层 inv(G) 与 Parlett–Reid Pfaffian（N ≥ 512 时 Pf 为已知主导项）。
+稠密 Schur 参照（O((KN)³) 时间 / O((KN)²) 内存，勿用于大规模）= 测试 helper
+`test/exact/fermionic_realtime.jl::_exrt_formb_kernel_dense`。
 
 # 腿基与谱
 腿基 = 胞 c = 1..N × ± × (a, ā)，与接口槽同号（`_exrt_legpos(c − 1, …)`；块下标 c ↔ cell c，
@@ -70,65 +75,92 @@ function exact_fermionic_Δt(f::AbstractBoundedFunction; β::Real, N::Int, t::Re
     K = length(εs)
     K >= 1 || throw(ArgumentError("谱在支撑上的积分为零（或非正）"))
     δt = Float64(t) / N
-    cells = fill(δt, N)
-    nif = 4 * N
-    total = nif + 2K * (2N + 1)
-    A = zeros(ComplexF64, total, total)
     h = zeros(ComplexF64, K + 1, K + 1)
     for k in 1:K
         h[1, k+1] = conj(Vs[k])
         h[k+1, 1] = Vs[k]
         h[k+1, k+1] = εs[k]
     end
-    Us = [exp(-1im * cell .* h) for cell in cells]
-    cursor = nif
-    pair_data = NamedTuple[]
-    for label in (:trace_final, :forward, :backward)
-        count = label === :trace_final ? 1 : N
-        for step in 0:(count - 1)
-            bars = collect((cursor + 1):(cursor + K))
-            etas = collect((cursor + K + 1):(cursor + 2K))
-            push!(pair_data, (bars = bars, etas = etas))
-            cursor += 2K
+    # 均匀 cell（cells = fill(δt, N)）⟹ 一次 h₀ 本征分解生成全部传播子（对角相位重建，
+    # 勿逐个 exp）；前向 cell = U、后向 = adjoint(U)
+    ev = eigen(Hermitian(h))
+    U = ev.vectors * diagm(exp.(ComplexF64.(-1im .* δt .* ev.values))) * ev.vectors'
+    Ud = adjoint(U)
+    # 装配（数组化）：位置链 q = 1..2N+1 = [fp₁..fp_N, trace, bp_N..bp₁]，块内
+    # outs(γ̄) = 1..K、ins(γ) = K+1..2K；对角块 = 测度 −1（_formb_put! 反对称占位）、
+    # 下块 ℓ[q] = (out,in) 象限、热边角块 R（fp₁.γ̄ × bp₁.γ = e^{−βε}）
+    Q = 2N + 1
+    nb = K
+    nb4 = 2K
+    nif = 4 * N
+    D = [zeros(ComplexF64, nb4, nb4) for _ in 1:Q]
+    ℓ = [zeros(ComplexF64, nb, nb) for _ in 1:Q]
+    E = zeros(ComplexF64, nif, nif)
+    for q in 1:Q, m in 1:nb
+        _formb_put!(D[q], m, nb + m, -1.0)
+    end
+    # 稀疏 C（槽表）：接口槽行 → (浴位置 q, 块内偏移 0=outs/nb=ins, K-向量 v)——
+    # bar 槽挂输入位置 ins、eta 槽挂输出位置 outs；eta 行符号照稠密 _formb_qadd!
+    # 的反对称镜像（主条目在 (out_bar, eta_imp) 位，C[eta_imp, out_bar] = −flip·U，
+    # 前向末 cell flip 翻号、后向恒 −adjoint）
+    slots = Vector{Tuple{Int,Int,Vector{ComplexF64}}}(undef, nif)
+    for j in 1:N
+        qo = j == N ? N + 1 : j + 1; qi = j                   # 前向 cell j：输出 = (j==N ? trace : fp[j+1])、输入 = fp[j]
+        _formb_put!(E, _formb_ifslot(j, :+, :bar), _formb_ifslot(j, :+, :eta), U[1, 1])
+        slots[_formb_ifslot(j, :+, :bar)] = (qi, nb, Vector(U[1, 2:K+1]))
+        slots[_formb_ifslot(j, :+, :eta)] = (qo, 0, (j == N ? 1.0 : -1.0) .* U[2:K+1, 1])
+        for m in 1:K, l in 1:K
+            ℓ[qo][m, l] += j == N ? -U[m+1, l+1] : U[m+1, l+1]
+        end
+        qob = 2N + 2 - j; qib = j == N ? N + 1 : 2N + 1 - j   # 后向 cell j：输出 = bp[j]、输入 = (j==N ? trace : bp[j+1])
+        _formb_put!(E, _formb_ifslot(j, :-, :bar), _formb_ifslot(j, :-, :eta), Ud[1, 1])
+        slots[_formb_ifslot(j, :-, :bar)] = (qib, nb, Vector(Ud[1, 2:K+1]))
+        slots[_formb_ifslot(j, :-, :eta)] = (qob, 0, -Ud[2:K+1, 1])
+        for m in 1:K, l in 1:K
+            ℓ[qob][m, l] += Ud[m+1, l+1]
         end
     end
-    trace_pair = pair_data[1]
-    forward_pairs = pair_data[2:(N + 1)]
-    backward_pairs = pair_data[(N + 2):end]
-    for step in 0:(N - 1)
-        input_pair = forward_pairs[step + 1]
-        output_pair = step == N - 1 ? trace_pair : forward_pairs[step + 2]
-        _formb_qadd!(A, _formb_ifslot(step + 1, :+, :bar), _formb_ifslot(step + 1, :+, :eta),
-                     output_pair.bars, input_pair.etas, Us[step + 1];
-                     trace_bra = (step == N - 1))
+    # 结构化消浴（批式 solve → 稀疏感知三明治，逐槽 (1×K)·(K×批) gemv 累加进 effective；
+    # C 稀疏 ⟹ 装配内存 O(N·K)，E 以本名作累加器）
+    rhs!(yq, q, cols) = begin
+        @inbounds for (j, s) in enumerate(cols)                # RHS 第 s 列 = Ct[:, s] = 槽 s 的 K-向量
+            qs, off, v = slots[s]
+            qs == q || continue
+            for r in 1:K                                       # 标量直写（零分配——广播 view 会堆出 O(Q·nif) 垃圾）
+                yq[off+r, j] = v[r]
+            end
+        end
+        yq
     end
-    for step in 0:(N - 1)
-        output_pair = backward_pairs[step + 1]
-        input_pair = step == N - 1 ? trace_pair : backward_pairs[step + 2]
-        _formb_qadd!(A, _formb_ifslot(step + 1, :-, :bar), _formb_ifslot(step + 1, :-, :eta),
-                     output_pair.bars, input_pair.etas, adjoint(Us[step + 1]))
+    function sandwich!(eff, Xb, cols)
+        nc = length(cols)
+        for (row, (q, off, v)) in enumerate(slots)
+            r0 = (q - 1) * nb4 + off                           # 逐槽 (1×K)·(K×nc) gemm（β=1 原地累加，无临时）
+            mul!(view(eff, row:row, cols), transpose(v), view(Xb, r0+1:r0+K, 1:nc), 1.0, 1.0)
+        end
+        eff
     end
-    thermal = Diagonal(exp.(Float64(β) .* (.-εs)))
-    for i in 1:K, j in 1:K
-        _formb_put!(A, forward_pairs[1].bars[i], backward_pairs[1].etas[j], thermal[i, j])
-    end
-    for pair in pair_data, mode in 1:K
-        _formb_put!(A, pair.bars[mode], pair.etas[mode], -1.0)
-    end
-    E = A[1:nif, 1:nif]
-    C = A[1:nif, nif+1:end]
-    B = A[nif+1:end, nif+1:end]
-    effective = E + C * (B \ transpose(C))
-    G = 0.5 .* (effective .- transpose(effective))
+    R = Matrix{ComplexF64}(diagm(exp.(Float64(β) .* (.-εs))))
+    rws = collect(1:nb)
+    cls = collect(((Q - 1) * nb4 + nb + 1):(Q * nb4))
+    effective, _ = _formb_chain_schur_batched(sandwich!, E, nif, D, ℓ, R, rws, cls, rhs!)
+    empty!(D); empty!(ℓ)                # 求解后死对象（D 已被 lu! 契约销毁、ℓ 只喂引擎）——readout 前交还 GC
+    Gt = Matrix(transpose(effective))   # G = antisym(effective)（转置先物化再就地减——懒 .-= 有别名风险）
+    effective .-= Gt
+    G = effective
+    G .*= 0.5
     # ν：浴链配分比（det 形式 O(K³)；B 的链乘序 = cells 升序左乘，与认证参照一致）
     Bprod = Matrix{ComplexF64}(I, K, K)
     for c in 1:N
-        Bprod = Us[c][2:end, 2:end] * Bprod
+        Bprod = U[2:end, 2:end] * Bprod
     end
-    R = Diagonal(exp.(Float64(β) .* (.-εs)))
-    ν = det(I + Bprod * R * Bprod') / det(I + R)
+    Rth = Diagonal(exp.(Float64(β) .* (.-εs)))
+    ν = det(I + Bprod * Rth * Bprod') / det(I + Rth)
     Ginv = inv(G)
-    GA = (Ginv .- transpose(Ginv)) ./ 2
+    GA = transpose!(similar(Ginv), Ginv)    # GA = antisym(Ginv)：借 Ginv 死缓冲就地（转置 → 减 → 半）
+    Ginv .-= GA
+    Ginv .*= 0.5
+    GA = Ginv
     sgn = -1                            # FormB elim_sign：exp(−½jᵀG⁻¹j) 的整体负号
     # 容器腿基 = 胞号（接口槽同号）：legpos 下标 c − 1 = 0..N−1，无零占位点（2026-11-30 去零占位；
     # 此前 L = 4(N+1)、散进 _exrt_legpos(c, …)，点 1 恒零）。散进循环保持显式重排（跳过零元留 +0.0，
