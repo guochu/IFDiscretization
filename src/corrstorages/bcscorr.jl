@@ -121,6 +121,9 @@ end
 _mult_f(x::AbstractBoundedFunction, f) = similar(x, w -> f(w) * x.f(w)) 
 _mult_f(x::DiracDelta, f) = x * f
 _mult_f(x::DiscreteSpectrum, f) = x * f
+# DeltasMultF × 相干因子保持 mode-和容器（quadgkwrapper 的 Σₙfₙ·(fg)(ωₙ) 路径）——
+# ω 加权离散浴（热流）的谱值带符号（ωₙ 可负），只可走此容器（DiscreteSpectrum 构造器拒负谱值）
+_mult_f(x::ImpurityModelBase.DeltasMultF, f) = x * f
 
 function get_all_fs(f::AbstractBoundedFunction, Δ::Number)
 	__u2(ϵ) = _u2(ϵ, Δ)
