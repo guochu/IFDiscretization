@@ -70,7 +70,7 @@ include("schemes.jl")
 include("corrstorages/corrstorages.jl")
 include("contourindex.jl")
 include("exactcorrstorages/exactcorrstorages.jl")
-include("exact/formb.jl")       # FormB 消元原语（费米/BCS 实轴严格核共享，内部符号）
+include("exactif_util.jl")      # FormB 消元原语（费米/BCS 实轴严格核共享，内部符号）
 
 # 三统计 × {quapi 冻结核, exact 严格核} + 统一入口（bath-first 分派，见各 *.jl）
 include("bosons/bosons.jl")

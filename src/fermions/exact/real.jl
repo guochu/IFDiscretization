@@ -3,7 +3,7 @@
 # 契约与构造见 exact_fermionic_Δt docstring；带踢算符忠实核不在本文件
 #（其构造保存于 test/exact/_kicks_helper.jl，金标准测试专用）。
 # FormB 消元原语（_formb_put!/_formb_qadd!/_formb_pfaffian/_quad_nodes）住
-# src/exact/formb.jl（2026-11-25 抽出，与 BCS 翻倍核共享）。
+# src/exactif_util.jl（2026-11-25 抽出，与 BCS 翻倍核共享；原 src/exact/formb.jl）。
 # =============================================================================
 # ------------------------------ 实时 ------------------------------
 

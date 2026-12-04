@@ -9,7 +9,7 @@
 #
 # 构造（全 Gaussian，闭式——对 Fock 精确提取机器精度，金标准「闭式 cell / 结构化↔稠密」）：
 #   ① cell：物理变量的相干态重叠 ⟨−γ̄'|e^{−iδt·H_cell}|γ⟩ = c₀·exp(Q)，
-#      Q = γ̄'uγ + ½γ̄'vγ̄' + ½γwγ（闭式见 exact/formb.jl `_formb_gauss_cell`）；
+#      Q = γ̄'uγ + ½γ̄'vγ̄' + ½γwγ（闭式见 exactif_util.jl `_formb_gauss_cell`）；
 #      H_cell = 星形耦合（杂质槽 ε=0）+ 浴 Σ_k[ε_k(n_P+n_Q) + Δ(P†Q† + QP)]。
 #      ⚠️ 实时轴上该重叠是 Gaussian（虚时 e^{−βH} 的不是）。
 #   ② 热边：配对浴 Gibbs 态的 double overlap ⟨−κ̄|e^{−βH_B}|κ⟩ **是** Gaussian，

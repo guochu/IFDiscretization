@@ -1,5 +1,5 @@
 # =============================================================================
-# exact/formb.jl —— FormB（形态 B）消元原语（实轴严格核族共享，内部符号）
+# exactif_util.jl —— FormB（形态 B）消元原语（实轴严格核族共享，内部符号）
 #
 # 费米（fermions/exact/real.jl）与 BCS（bcs/exact/realtime.jl）两处的共享底层：
 # 反对称占位 / Q kernel 缝合 / 数值 Pfaffian / 谱离散，以及 Gaussian cell 重叠闭式
