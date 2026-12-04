@@ -73,8 +73,10 @@ Base.conj(x::GrassmannContourIndex) = GrassmannContourIndex(x.j, x.branch, x.ban
 """
     x[i::GrassmannContourIndex, j::GrassmannContourIndex]
 
-Bath contraction of a normal (non-BCS) fermionic bath between the two
-Grassmann legs `i` and `j`, selected by the `conj` flags:
+Bath contraction of a normal (non-BCS) **fermionic** container (首参数
+`P = Fermion`；BCS bath 走下方专用方法、玻色容器配 `BosonicContourIndex`——
+统计错配 = `MethodError`，2026-12-04 statistics-parameter plan §3.6) between
+the two Grassmann legs `i` and `j`, selected by the `conj` flags:
 
 - `a-ā` (`i.conj == false`, `j.conj == true`):
 
@@ -103,7 +105,7 @@ different bands (no band matching is required).
 # 避免为读一个矩阵元而构造整个分支矩阵（conj/负号/±im 都会分配数组）。
 # 分支公式与 `branch(x::MixedCorrelationFunction; b1, b2)` 逐一对应；ζ 块的
 # branch 值是满矩阵（±im·ζ），按 [i, j] 直接索引。
-@inline function _mixed_branch_elem(x::AbstractMixedCorrelationFunction,
+@inline function _mixed_branch_elem(x::AbstractMixedCorrelationFunction{Fermion},
                                     b1::Symbol, b2::Symbol, i::Int, j::Int)
     # 2026-10-30: delegate to the restructured branch derivation (the struct
     # now stores only the two diagonal real-time blocks; cross blocks are
@@ -112,8 +114,8 @@ different bands (no band matching is required).
     return branch(x; b1=b1, b2=b2)[i, j]
 end
 
-# 混合轮廓专用：无分配（不走 branch 构造分支矩阵）
-function Base.getindex(x::AbstractMixedCorrelationFunction,
+# 混合轮廓专用（费米容器）：无分配（不走 branch 构造分支矩阵）
+function Base.getindex(x::AbstractMixedCorrelationFunction{Fermion},
                        i::GrassmannContourIndex, j::GrassmannContourIndex)
     (i.conj == j.conj) && return zero(ComplexF64)
     # 混合轮廓维持原始（cell）读取（2026-10-29 判决，移位映射已删除）：位移版
@@ -126,7 +128,8 @@ function Base.getindex(x::AbstractMixedCorrelationFunction,
     return i.conj ? -v : v                  # ā-a 取 −（原约定保留）
 end
 
-function Base.getindex(x::AbstractCorrelationFunction,
+# 费米容器（虚时/实时；BCS 走下方专用方法）：Grassmann 腿收缩
+function Base.getindex(x::AbstractCorrelationFunction{Fermion},
                        i::GrassmannContourIndex, j::GrassmannContourIndex)
     (i.conj == j.conj) && return zero(eltype(branch(x; b1=branch(i), b2=branch(j))))
     bs = branches(x)
@@ -157,6 +160,8 @@ BCS bath 的 **IF 指数系数**：返回影响泛函指数里单项式 ξᵢξ�
 跨 flavor 反向对（(ā↑,a↓)/(ā↓,a↑)/(a↑,ā↓)/(a↓,ā↑) 的 ud/du 误配）。
 band 按 flavor 解释：奇数 = 上自旋（band 1），偶数 = 下自旋（band 2）。
 块值的分支约定与普通 bath 一致：全轮廓 raw（顶点移位已于 2026-11-19 移除）。
+块值即 IF 指数系数（2026-12-04 起统计相对号在 IFD 装配期收编），本访问器
+零符号直读。
 
 注意与普通 bath 的收缩语义（x[a,ā] = +Δ、x[ā,a] = −Δ）不同：BCS 是**有向的**
 指数系数——装配处直接 `corr[i, j]` 读取，无需 conj 翻转。这是 2026-11-03 修正：
@@ -199,10 +204,12 @@ end
 """
     x[i::BosonicContourIndex, j::BosonicContourIndex]
 
-读取玻色 hybridization function 的矩阵元，等价于
-`branch(x; b1=branch(i), b2=branch(j))[i.j, j.j]`（玻色 bath 无 band）。
+读取**玻色**容器（首参数 `P = Boson`）hybridization function 的矩阵元，
+等价于 `branch(x; b1=branch(i), b2=branch(j))[i.j, j.j]`（玻色 bath 无 band；
+费米容器配本指标 = `MethodError`）。
 """
-function Base.getindex(x::AbstractCorrelationFunction,
+# 玻色容器：BosonicContourIndex 直读
+function Base.getindex(x::AbstractCorrelationFunction{Boson},
                        i::BosonicContourIndex, j::BosonicContourIndex)
     return branch(x; b1=branch(i), b2=branch(j))[i.j, j.j]
 end

@@ -64,7 +64,8 @@ end
 f_plain(n, br) = 2 * (2 * (n - 1) + (br === :+ ? 1 : 2)) - 1
 f_conj(n, br) = 2 * (2 * (n - 1) + (br === :+ ? 1 : 2))
 "native 调度：门 (1 + x·ā_{g+1}∧a_g)、折返 1 + ā⁻_{Nt}∧a⁺_{Nt}、
-核四块（跨支取负）放 (ā_i, a_j)；ρ₀ 真空（占据投影走 wl_readout 的两条腿）。
+核四块原值放 (ā_i, a_j)——容器存 Keldysh 内嵌形（2026-12-04 起构造期收编，
+消费层不再补翻）；ρ₀ 真空（占据投影走 wl_readout 的两条腿）。
 裸核契约（2026-11-28）：核已测度自由（FormB 吸收的 −1 接口分辨率单位构造期
 扣除），消费侧**无接口反测度**（旧 `1 + ā_p∧a_p` 因子随 compact 约定退役——
 worldline M 矩阵恒等式：旧 compact+反测度 ≡ 新裸核，逐位一致）。"
@@ -79,9 +80,8 @@ function fermi_factors(kernel, N::Int, links, εd::Real)
     push!(F, (f_conj(Nt, :-), f_plain(Nt, :+), 1.0 + 0.0im))
     for b1 in (:+, :-), b2 in (:+, :-)
         blk = IFD.branch(kernel; b1=b1, b2=b2)
-        s = b1 === b2 ? 1 : -1
         for i in 1:N, j in 1:N                         # 容器 = N 点（胞号）；站 = c + 1
-            v = s * blk[i, j]
+            v = blk[i, j]
             abs(v) < 1e-16 && continue
             push!(F, (f_conj(i + 1, b1), f_plain(j + 1, b2), v))
         end
@@ -110,7 +110,8 @@ bcs_plain(n, br, b) = (2 * (n - 1) + (br === :+ ? 0 : 1)) * 4 + (b - 1) * 2 + 1
 bcs_conj(n, br, b) = (2 * (n - 1) + (br === :+ ? 0 : 1)) * 4 + (b - 1) * 2 + 2
 
 "冻结核字面放置语义装配（bcscorr.jl 指数四项 = GTEMPO AnomalousPairing 四键消费 =
-exact_bcs_Δt 的契约）：两带都是物理粒子（ρ₀ 真空、门 x = e^{−i·link·ε_d}），跨支取负，
+exact_bcs_Δt 的契约）：两带都是物理粒子（ρ₀ 真空、门 x = e^{−i·link·ε_d}），核块
+原值直读（Keldysh 内嵌形，2026-12-04 起构造期收编），
 uu ↔ (ā↑,a↑)、dd ↔ (ā↓,a↓)、ud ↔ (ā↑,ā↓)（对产生）、du ↔ (a↓,a↑)（对湮灭）。"
 function bcs_factors_particle(kern, N::Int, links, εd::Real)
     Nt = N + 2
@@ -128,11 +129,10 @@ function bcs_factors_particle(kern, N::Int, links, εd::Real)
     blocks = ((kern.uu, :conj, 1, :plain, 1), (kern.dd, :conj, 2, :plain, 2),
               (kern.ud, :conj, 1, :conj, 2), (kern.du, :plain, 2, :plain, 1))
     for b1 in (:+, :-), b2 in (:+, :-)
-        s = b1 === b2 ? 1 : -1
         for (blk, k1, f1, k2, f2) in blocks
             m = IFD.branch(blk; b1=b1, b2=b2)
             for i in 1:N, j in 1:N                     # 容器 = N 点（胞号）；站 = c + 1
-                v = s * m[i, j]
+                v = m[i, j]
                 abs(v) < 1e-16 && continue
                 li = k1 === :conj ? bcs_conj(i + 1, b1, f1) : bcs_plain(i + 1, b1, f1)
                 lj = k2 === :conj ? bcs_conj(j + 1, b2, f2) : bcs_plain(j + 1, b2, f2)

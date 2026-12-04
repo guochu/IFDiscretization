@@ -2,7 +2,9 @@
 
 `ExactKernel` 族（现行 `ExactEqualDistantKernel`）的严格核是**纯浴对象**：
 签名与冻结核一致，不含任何杂质信息（无 ε_d、无劈分阶数）——消费侧自行
-携带杂质门相位（K 链门 + 接口反测度，见 GTEMPO `exactif_pipeline`）。
+携带杂质门相位（K 链门；裸核契约 2026-11-28 起无接口反测度，见 GTEMPO
+`sysdynamics_exact`）。容器块 = **Keldysh 内嵌形**（2026-12-04
+statistics-parameter plan §3.4），消费侧零符号直读。
 
 **分派面（2026-11-25 轴面收敛；BCS 实时严格核 2026-11-26 换代为粒子字典
 FormB 链）**：严格计算支持
@@ -15,7 +17,7 @@ git 历史）。
 
 ## 费米实轴：FormB 消元（现行唯一严格面）
 
-入口：`exact_fermionic_Δt(f; β, N, t, μ, gfsolver) -> (ExactRealCorrelationFunction, normdelta)`
+入口：`exact_fermionic_Δt(f; β, N, t, μ, gfsolver) -> (ExactRealCorrelationFunction{Fermion}, normdelta)`
 （均匀网格便捷封装；逐 cell 非均匀调度 + `kicks` 幺正门相位走内部入口
 `IFD.exact_fermionic_Δt_cells(f; β, cells, μ, gfsolver, kicks)`，`cells[k]`
 可取 0/负）。
@@ -45,7 +47,7 @@ git 历史）。
 
 ## BCS 实轴：粒子字典 FormB 链（2026-11-26 换代）
 
-入口：`exact_bcs_Δt(f; β, N, t, Δ, μ, gfsolver) -> (BCSCorrelationFunction{ExactRealCorrelationFunction}, normdelta)`
+入口：`exact_bcs_Δt(f; β, N, t, Δ, μ, gfsolver) -> (BCSCorrelationFunction{ExactRealCorrelationFunction{Fermion}}, normdelta)`
 （μ 只支持 0；统一入口 `Δt(bath; scheme=ExactEqualDistantKernel(s))` 分派取核）。
 前身（2026-11-25 的 FormB Nambu 翻倍链，↓ 味 = 空穴模式 ``X = d^{\downarrow\dagger}``，
 只可按 X 契约消费）经用户裁决退役——下游需要冻结核式直接消费。
@@ -54,8 +56,9 @@ git 历史）。
   N×N，块下标 c = 1..N ↔ cell c，无零占位点（2026-11-30 去零占位），消费侧直接拷块。
 - **消费契约 = 冻结核字面放置语义**（= GTEMPO AnomalousPairing 四键消费）：
   两味 ``d^\uparrow``/``d^\downarrow`` 皆物理粒子（ρ₀ 真空、两带门相位
-  ``e^{-i\varepsilon_d t}``），跨支取负由消费侧 blockification 期收编——下游与
-  冻结核同一 PartialIF 装配路径，零特例：
+  ``e^{-i\varepsilon_d t}``），跨支 Keldysh 号构造期收编（容器块 = Keldysh
+  内嵌形，2026-12-04 statistics-parameter plan §3.4）——下游与冻结核同一
+  PartialIF 装配路径，零特例、零符号直读：
 
   | 容器字段 | 消费腿对 | 物理含义 |
   |---|---|---|

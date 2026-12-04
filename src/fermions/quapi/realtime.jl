@@ -16,7 +16,7 @@ The Feynman-Vernon influence functional has the form
 where the minus sign is absorbed into the definition of Δ compared with the
 usual convention; `i`, `j` are discrete real-time step indices (nodes
 tᵢ = i·δt, δt = t/N) and `u`, `v ∈ (:+, :-)` label the forward/backward
-branch.  Returns a `RealCorrelationFunction` whose four blocks are selected by
+branch.  Returns a `RealCorrelationFunction{Fermion}` whose four blocks are selected by
 `branch(x; b1, b2)`.
 
 Arguments:
@@ -68,5 +68,5 @@ function fermionic_Δt(f::AbstractBoundedFunction, disperse::Function, β::Real,
         d[i+1] = quadgkwrapper(-fⱼₖ(-i) * g₁)
     end
     # 统一约定：G₊₋ = CM(−c,−b)、G₋₊ = CM(−a,−d)（对角块由 branch 推导）
-    return RealCorrelationFunction(CorrelationMatrix(.-c, .-b), CorrelationMatrix(.-a, .-d))
+    return RealCorrelationFunction{Fermion}(CorrelationMatrix(.-c, .-b), CorrelationMatrix(.-a, .-d))
 end

@@ -4,11 +4,16 @@
 
 Bosonic hybridization function Δᵢⱼᵘᵛ on the Kadanoff-Baym (L-shaped) contour.
 
-Same convention as `fermionic_Δm`: the influence functional reads
+Same convention as `fermionic_Δm` except for the τ↔rt cross blocks (the
+statistics-dependent relative sign, 2026-12-04 statistics-parameter plan §3.4):
+the influence functional reads
 I = e^{Σᵤᵥ Σᵢⱼ sᵢᵘ Δᵢⱼᵘᵛ sⱼᵛ} (spin indices suppressed) with the minus sign
 absorbed into Δ; `u`, `v ∈ (:+, :-, :τ)` label the forward/backward real-time
 branch (Nt+1 nodes, δt = t/Nt) and the imaginary-time branch (Nτ nodes,
-δτ = β/Nτ).  Returns a `MixedCorrelationFunction`.
+δτ = β/Nτ).  Returns a `MixedCorrelationFunction{Boson}` with the τ↔rt
+cross blocks stored as `−i·ζ` (`fermionic_Δm` stores the same quadratures
+as `+i·ζ`; the two assemblies are literally identical except this sign —
+do not merge them).
 
 Arguments:
 - `f`:  the bath spectrum function A(ε) as an `AbstractBoundedFunction`;
@@ -101,6 +106,9 @@ function bosonic_Δm(f::AbstractBoundedFunction, disperse::Function; β::Real, N
         ζₖⱼ[k,j] = quadgkwrapper(lₖⱼ(k-1,j-1))
     end
     # 统一约定：G₊₋ = CM(−ηⱼₖ₂, −ηₖⱼ)、G₋₊ = CM(−ηⱼₖ, −ηₖⱼ₂)（对角块由 branch 推导）
-    MixedCorrelationFunction(CorrelationMatrix(-ηⱼₖ₂, -ηₖⱼ), CorrelationMatrix(-ηⱼₖ, -ηₖⱼ₂),
-                             -im .* ζₖⱼ, -im .* ζⱼₖ, CorrelationMatrix(-ξⱼₖ, -ξₖⱼ))
+    # τ↔rt 四块 = −i·ζ（玻色）：混合轴的统计相关相对号在装配期写进存储
+    #（2026-12-04 statistics-parameter plan §3.4——bosonic 与 fermionic_Δm 的
+    # 装配式逐字相同，唯 τ↔rt 块符号相反：费米取 +i·ζ。两函数不可合并去重。）
+    MixedCorrelationFunction{Boson}(CorrelationMatrix(-ηⱼₖ₂, -ηₖⱼ), CorrelationMatrix(-ηⱼₖ, -ηₖⱼ₂),
+                                    -im .* ζₖⱼ, -im .* ζⱼₖ, CorrelationMatrix(-ξⱼₖ, -ξₖⱼ))
 end

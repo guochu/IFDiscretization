@@ -15,7 +15,10 @@ where the minus sign is absorbed into the definition of Δ compared with the
 usual convention; `i`, `j` are discrete step indices and `u`, `v ∈ (:+, :-, :τ)`
 label the branch: `:+`/`:-` the forward/backward real-time branch (Nt+1 nodes
 tᵢ = i·δt, δt = t/Nt), `:τ` the imaginary-time branch (Nτ nodes
-τᵢ = (i-1)δτ, δτ = β/Nτ).  Returns a `MixedCorrelationFunction`.
+τᵢ = (i-1)δτ, δτ = β/Nτ).  Returns a `MixedCorrelationFunction{Fermion}`; the τ↔rt cross
+blocks are stored as `+i·ζ` (statistics-dependent relative sign written into
+the storage at assembly time — 2026-12-04 statistics-parameter plan §3.4; the
+IF exponent coefficients come out of `branch` as-is).
 
 Arguments:
 - `f`:  the bath spectrum function A(ε) as an `AbstractBoundedFunction`;
@@ -101,6 +104,11 @@ function fermionic_Δm(f::AbstractBoundedFunction, disperse::Function; β::Real,
         ζₖⱼ[k,j] = quadgkwrapper(lₖⱼ(k-1,j-1))
     end
     # 统一约定：G₊₋ = CM(−ηⱼₖ₂, −ηₖⱼ)、G₋₊ = CM(−ηⱼₖ, −ηₖⱼ₂)（对角块由 branch 推导）
-    MixedCorrelationFunction(CorrelationMatrix(-ηⱼₖ₂, -ηₖⱼ), CorrelationMatrix(-ηⱼₖ, -ηₖⱼ₂),
-                             -im .* ζₖⱼ, -im .* ζⱼₖ, CorrelationMatrix(-ξⱼₖ, -ξₖⱼ))
+    # τ↔rt 四块 = +i·ζ（费米）：混合轴的统计相关相对号在装配期写进存储
+    #（2026-12-04 statistics-parameter plan §3.4——branch 块即 IF 指数系数，
+    # 下游零符号直读；bosonic_Δm 同一装配式取 −i·ζ，两函数不可合并去重，
+    # 这个负号差是契约的一部分，物理依据 = ED 定谳
+    # GTEMPO test/electronphonon/mixedtime.jl「费米翻、玻色不翻」）
+    MixedCorrelationFunction{Fermion}(CorrelationMatrix(-ηⱼₖ₂, -ηₖⱼ), CorrelationMatrix(-ηⱼₖ, -ηₖⱼ₂),
+                                      im .* ζₖⱼ, im .* ζⱼₖ, CorrelationMatrix(-ξⱼₖ, -ξₖⱼ))
 end

@@ -67,13 +67,16 @@ end
 测试侧稠密重建：ExactRealCorrelationFunction 的四块 → legpos 全矩阵
 （(4n)²，n = 容器点数——裸核 n = N（腿基 = 胞号，2026-11-30 去零占位）；带踢 helper n = N+1，
 节点 0 活；行 = ā 腿、列 = a 腿；ifmatrix 层删除后由测试侧承担装配）。
+容器块 = Keldysh 内嵌形（2026-12-04 statistics-parameter plan §3.4），本函数
+输出**均匀形**（跨支块乘回 `_keldysh` 号）——`assemble` 按均匀形消费（闭合边
+−1 在装配处），夹具比较也读均匀形。
 """
 function full_delta(kern)
     n = size(kern, 1)
     lp(j0, br, ā) = 4 * j0 + (br === :+ ? 0 : 2) + (ā ? 2 : 1)
     Δ = zeros(ComplexF64, 4n, 4n)
     for j1 in 0:n-1, b1 in (:+, :-), j2 in 0:n-1, b2 in (:+, :-)
-        Δ[lp(j1, b1, true), lp(j2, b2, false)] = branch(kern, b1, b2)[j1+1, j2+1]
+        Δ[lp(j1, b1, true), lp(j2, b2, false)] = IFD._keldysh(b1, b2) * branch(kern, b1, b2)[j1+1, j2+1]
     end
     return Δ
 end
@@ -171,7 +174,8 @@ end
 # 消浴，见 src/fermions/exact/real.jl `_formb_chain_schur_batched`）。
 # =============================================================================
 function _exrt_formb_kernel_dense(f::AbstractBoundedFunction; β::Real, N::Int, t::Real,
-                                  μ::Real=0, gfsolver::ToulouseSolver=EDToulouseSolver(64))
+                                  μ::Real=0, gfsolver::ToulouseSolver=EDToulouseSolver(64),
+                                  return_legpos::Bool=false)
     N >= 1 || throw(ArgumentError("N ≥ 1（got N = $N）"))
     M = IFD._nbath(gfsolver)
     Es, Vsq, wΓ = IFD._quad_nodes(f, μ, M)
@@ -253,7 +257,11 @@ function _exrt_formb_kernel_dense(f::AbstractBoundedFunction; β::Real, N::Int, 
     end
     basis = [GrassmannContourIndex(c, br, 1, cj)
              for c in 1:N for br in (:+, :-) for cj in (false, true)]
-    return IFD._strict_real_from_legpos(basis, Δ), ν * IFD._formb_pfaffian(G)
+    # Δ = 均匀形 legpos 矩阵（Keldysh 内嵌化在 _strict_real_from_legpos 容器化
+    # 一步发生）；return_legpos 供 N3「Keldysh 嵌入层单独钉」取均匀参照。
+    kern = IFD._strict_real_from_legpos(basis, Δ)
+    return return_legpos ? (kern, ν * IFD._formb_pfaffian(G), basis, Δ) :
+                           (kern, ν * IFD._formb_pfaffian(G))
 end
 
 # ================================= 测试 =================================
@@ -430,6 +438,30 @@ const εd = 0.3
                                                  for (b1, b2) in ((:+, :+), (:+, :-), (:-, :+), (:-, :-))])))
                 @test dev < 1e-12
                 @test abs(nd1 - nd2) < 1e-12 * max(1.0, abs(nd2))
+            end
+        end
+    end
+
+    # ---- N3 Keldysh 嵌入层单独钉（2026-12-04 statistics-parameter plan §4.3）----
+    # 容器块 = Keldysh 内嵌形：branch == _keldysh × 均匀形切片。均匀参照 =
+    # 稠密参照的均匀形 legpos 输出（_strict_blocks_from_legpos 原始切片）。
+    @testset "N3 Keldysh 嵌入层：branch == _keldysh × 均匀形切片（四块）" begin
+        fd0 = DiracDelta(ω=0.8, α=0.4)
+        fdisc = DiscreteSpectrum([-0.7, 1.3], [0.2025, 0.36])
+        for (f, M) in ((fd0, 1), (fdisc, 2), (semicircular(1.0), 8))
+            for (N, μv) in ((2, 0.0), (4, 0.3))
+                t = 0.3 * N
+                k1, _ = exact_fermionic_Δt(f; β=β, N=N, t=t, μ=μv, gfsolver=IFD.EDToulouseSolver(M))
+                k2, _, basis, Δu = _exrt_formb_kernel_dense(f; β=β, N=N, t=t, μ=μv,
+                                                            gfsolver=IFD.EDToulouseSolver(M),
+                                                            return_legpos=true)
+                slice = IFD._strict_blocks_from_legpos(basis, Δu)
+                for (b1, b2) in ((:+, :+), (:+, :-), (:-, :+), (:-, :-))
+                    # 嵌入层逐位（同一 Δ 的容器化恒等式）
+                    @test branch(k2, b1, b2) == IFD._keldysh(b1, b2) .* slice(b1, b2)
+                    # 发布核（结构化消浴）对均匀参照 ≈（不同舍入路径，同「消浴 vs 稠密」容差）
+                    @test branch(k1, b1, b2) ≈ IFD._keldysh(b1, b2) .* slice(b1, b2) atol=1e-12
+                end
             end
         end
     end

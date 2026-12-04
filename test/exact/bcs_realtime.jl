@@ -113,6 +113,35 @@ const δt_B = 0.3
         end
     end
 
+    # ---- N3 Keldysh 嵌入层单独钉（2026-12-04 statistics-parameter plan §4.3）----
+    # 容器块 = Keldysh 内嵌形：branch == _keldysh × 均匀形切片；均匀参照 =
+    # 独立 Fock 稠密参照的 pre-embed 块（return_uniform）。
+    @testset "N3 Keldysh 嵌入层：branch == _keldysh × 均匀形切片（四味块 × 四支对）" begin
+        for (f, M) in spectra, Δv in Δs, N in (1, 2, 3)
+            εs, Vs = ed_bath_modes(f, solver(M))
+            kern, nd = bcs_kernel(f, M, N, Δv)
+            rk, rnd, _, _, unif = bcs_chain_dense_ref(εs, Vs, Δv, β, N, δt_B;
+                                                      fock=true, return_uniform=true)
+            for (name, blk) in ((:uu, kern.uu), (:dd, kern.dd), (:ud, kern.ud), (:du, kern.du))
+                for b1 in (:+, :-), b2 in (:+, :-)
+                    # 裸核契约（2026-11-28）：uu/dd 同支等时对角 +1 在容器化后补加
+                    #（ud/du 反常键无吸收）——期望值 = Keldysh 内嵌 + barefix
+                    expected = IFD._keldysh(b1, b2) .* unif[name][(b1, b2)]
+                    if (name === :uu || name === :dd) && b1 === b2
+                        expected += Matrix{ComplexF64}(I, N, N)
+                    end
+                    @test IFD.branch(blk; b1=b1, b2=b2) ≈ expected atol=1e-11
+                    # 参照容器自身同式（均匀 → 内嵌 + barefix 的恒等式，参照侧自检）
+                    expected_rk = IFD._keldysh(b1, b2) .* unif[name][(b1, b2)]
+                    if (name === :uu || name === :dd) && b1 === b2
+                        expected_rk += Matrix{ComplexF64}(I, N, N)
+                    end
+                    @test IFD.branch(getproperty(rk, name); b1=b1, b2=b2) == expected_rk
+                end
+            end
+        end
+    end
+
     # ---- T8 ED 端到端证书（冻结核字面放置语义）：世界线消费 == Fock ED 门序列链 ----
     @testset "T8 ED 端到端证书（冻结核字面放置语义）：Z≡1、n̄↑、n̄↓、反常关联 == ED" begin
         for (f, M) in spectra, Δv in Δs, order in (1, 2), N in (1, 2, 3), εd in (0.3, -0.5, 0.8)
@@ -224,7 +253,7 @@ const δt_B = 0.3
         e = ExactEqualDistantKernel(solver(8))
         x = Δt(bC, N=3, t=0.6, scheme=e)
         y = exact_bcs_Δt(f2; β=β, N=3, t=0.6, Δ=0.4, gfsolver=solver(8))
-        @test x isa BCSCorrelationFunction{ExactRealCorrelationFunction}
+        @test x isa BCSCorrelationFunction{ExactRealCorrelationFunction{Fermion}}
         @test x.uu == y[1].uu && x.dd == y[1].dd && x.ud == y[1].ud && x.du == y[1].du
         # QuAPI 分派不受影响
         q = Δt(bC, N=3, t=0.6)

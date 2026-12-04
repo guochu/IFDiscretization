@@ -6,14 +6,15 @@ Abstract supertype of real-time hybridization representations.  `branch`,
 concrete `RealCorrelationFunction` stores the two diagonal Keldysh blocks
 (see its docstring for the unified branch convention).
 """
-abstract type AbstractRealCorrelationFunction <: AbstractCorrelationFunction end
+abstract type AbstractRealCorrelationFunction{P<:AbstractParticle} <: AbstractCorrelationFunction{P} end
 
 branches(::AbstractRealCorrelationFunction) = (:+, :-)
 
 """
-    struct RealCorrelationFunction{A} <: AbstractRealCorrelationFunction
+    struct RealCorrelationFunction{P<:AbstractParticle, A} <: AbstractRealCorrelationFunction{P}
 
-Real-time hybridization function on the closed Keldysh contour, storing only
+Real-time hybridization function on the closed Keldysh contour for a bath of
+particle type `P` (first type parameter, given at construction), storing only
 the two CROSS branch blocks — `G₊₋` (the (+,−) block, the lesser-type
 correlator Δ^<) and `G₋₊` (the (−,+) block, the greater-type Δ^>) — the two
 physically fundamental Keldysh functions — both of the SAME parametric
@@ -23,9 +24,10 @@ independent Toeplitz vectors (a, b, c, d) of a general complex-valued
 spectrum; the DIAGONAL blocks are recovered by `_G₊₊(G₊₋, G₋₊)` /
 `_G₋₋(G₊₋, G₋₊)`.
 
-Unified branch convention (statistics independent; identical to
-`MixedCorrelationFunction` on the Kadanoff contour — the CROSS blocks carry
-the Keldysh relative minus signs inside the blocks):
+Unified branch convention (statistics independent on the real axis; identical
+to `MixedCorrelationFunction` on the Kadanoff contour — the CROSS blocks carry
+the Keldysh relative minus signs inside the blocks, and `branch` returns them
+as the IF exponent coefficients, no downstream sign handling):
 
     (+,+): (a, b)                (+,−): (−c, −b)
     (−,+): (−a, −d)              (−,−): (c, d)
@@ -46,8 +48,8 @@ diagonal-pair storage.
 `i, j` run over the `N+1` nodes tᵢ = i·δt of each branch.
 
 The exponent of the discretized Feynman-Vernon influence functional built
-from these blocks depends on the statistics of the bath (the minus sign is
-absorbed into Δ, see `AbstractCorrelationFunction`).  With branch labels
+from these blocks (the minus sign is absorbed into Δ, see
+`AbstractCorrelationFunction`).  With branch labels
 `b₁, b₂ ∈ (:+, :-)` and `i, j` running over the `N+1` nodes of the
 respective branch,
 
@@ -64,41 +66,48 @@ respective branch,
   where `s^{b}` is the system field on branch `b`.  For Hermitian `s`
   (`s† = s`) the exponent degenerates to the single-operator (ADT) form.
 """
-struct RealCorrelationFunction{A<:AbstractMatrix{ComplexF64}} <: AbstractRealCorrelationFunction
+struct RealCorrelationFunction{P<:AbstractParticle, A<:AbstractMatrix{ComplexF64}} <: AbstractRealCorrelationFunction{P}
     G₊₋::A
     G₋₊::A
+
+    RealCorrelationFunction{P}(G₊₋::A, G₋₊::A) where {P<:AbstractParticle, A<:AbstractMatrix{ComplexF64}} =
+        new{P, A}(G₊₋, G₋₊)
 end
 
+RealCorrelationFunction(args...) = throw(ArgumentError(
+    "the particle type is part of the container (P cannot be inferred from the data): " *
+    "call RealCorrelationFunction{Fermion}(...) or RealCorrelationFunction{Boson}(...)"))
+
 """
-    RealCorrelationFunction(G₊₊, G₋₋)
+    RealCorrelationFunction{P}(G₊₋, G₋₊)
 
-Two-matrix constructor (auto-generated): stores the diagonal pair directly;
-both arguments must be of the same matrix type (single type parameter).
+Two-matrix constructor: stores the cross pair directly; both arguments must
+be of the same matrix type (single type parameter `A`).
 
-    RealCorrelationFunction(G₊₊, G₊₋, G₋₊, G₋₋) -> RealCorrelationFunction
+    RealCorrelationFunction{P}(G₊₊, G₊₋, G₋₊, G₋₋) -> RealCorrelationFunction
 
-Legacy four-block constructor (any matrix type): validates the unified
+Four-block constructor (any matrix type): validates the unified
 convention — for `CorrelationMatrix` inputs at the vector level (exact), for
 general matrices at the sector level (strict triangles pairwise + the
 Keldysh diagonal identity) — and keeps only the independent CROSS pair.
 """
-function RealCorrelationFunction(G₊₊::CorrelationMatrix{ComplexF64},
-                                 G₊₋::CorrelationMatrix{ComplexF64},
-                                 G₋₊::CorrelationMatrix{ComplexF64},
-                                 G₋₋::CorrelationMatrix{ComplexF64})
+function RealCorrelationFunction{P}(G₊₊::CorrelationMatrix{ComplexF64},
+                                    G₊₋::CorrelationMatrix{ComplexF64},
+                                    G₋₊::CorrelationMatrix{ComplexF64},
+                                    G₋₋::CorrelationMatrix{ComplexF64}) where {P<:AbstractParticle}
     ok = isapprox(G₊₋.ηⱼₖ, -G₋₋.ηⱼₖ; atol=1.0e-12) &&
          isapprox(G₊₋.ηₖⱼ, -G₊₊.ηₖⱼ; atol=1.0e-12) &&
          isapprox(G₋₊.ηⱼₖ, -G₊₊.ηⱼₖ; atol=1.0e-12) &&
          isapprox(G₋₊.ηₖⱼ, -G₋₋.ηₖⱼ; atol=1.0e-12)
     ok || throw(ArgumentError("cross blocks do not follow the unified convention " *
                               "(G₊₋ = CM(−G₋₋.ηⱼₖ, −G₊₊.ηₖⱼ), G₋₊ = CM(−G₊₊.ηⱼₖ, −G₋₋.ηₖⱼ))"))
-    return RealCorrelationFunction(G₊₋, G₋₊)
+    return RealCorrelationFunction{P}(G₊₋, G₋₊)
 end
 
-function RealCorrelationFunction(G₊₊::AbstractMatrix{ComplexF64},
-                                 G₊₋::AbstractMatrix{ComplexF64},
-                                 G₋₊::AbstractMatrix{ComplexF64},
-                                 G₋₋::AbstractMatrix{ComplexF64})
+function RealCorrelationFunction{P}(G₊₊::AbstractMatrix{ComplexF64},
+                                    G₊₋::AbstractMatrix{ComplexF64},
+                                    G₋₊::AbstractMatrix{ComplexF64},
+                                    G₋₋::AbstractMatrix{ComplexF64}) where {P<:AbstractParticle}
     # sector self-consistency: the four blocks must share their strict
     # triangles pairwise (and the diagonals must satisfy the Keldysh
     # identity).  The cross-diagonal contact split itself is fixed by the
@@ -115,7 +124,7 @@ function RealCorrelationFunction(G₊₊::AbstractMatrix{ComplexF64},
                               "convention): strict triangles must pairwise coincide " *
                               "up to sign and the diagonals must satisfy " *
                               "G₊₊ + G₋₋ + G₊₋ + G₋₊ = 0"))
-    return RealCorrelationFunction(G₊₋, G₋₊)
+    return RealCorrelationFunction{P}(G₊₋, G₋₊)
 end
 
 # —— 从交叉对推导对角块的两个函数（branch 与 Mixed 共用） ——————————
@@ -162,7 +171,7 @@ function _G₋₋(G₊₋::AbstractMatrix{ComplexF64}, G₋₊::AbstractMatrix{C
 end
 
 # transpose 交换两交叉块（[xᵀ]^{+−} = (x^{−+})ᵀ）
-Base.transpose(x::RealCorrelationFunction) = RealCorrelationFunction(transpose(x.G₋₊), transpose(x.G₊₋))
+Base.transpose(x::RealCorrelationFunction{P}) where {P} = RealCorrelationFunction{P}(transpose(x.G₋₊), transpose(x.G₊₋))
 Base.iszero(x::RealCorrelationFunction) = iszero(x.G₊₋) && iszero(x.G₋₊)
 
 Base.size(x::RealCorrelationFunction, i::Int...) = size(x.G₊₋, i...)
@@ -170,13 +179,13 @@ Base.size(x::RealCorrelationFunction, i::Int...) = size(x.G₊₋, i...)
 function Base.show(io::IO, ::MIME"text/plain", A::RealCorrelationFunction)
     print(io, "Real Correlation Function [$(size(A.G₊₋, 1))] (2-block cross)")
 end
-Base.:-(x::RealCorrelationFunction) = RealCorrelationFunction(-x.G₊₋, -x.G₋₊)
-Base.:+(A::RealCorrelationFunction, B::RealCorrelationFunction) = RealCorrelationFunction(A.G₊₋ + B.G₊₋, A.G₋₊ + B.G₋₊)
+Base.:-(x::RealCorrelationFunction{P}) where {P} = RealCorrelationFunction{P}(-x.G₊₋, -x.G₋₊)
+Base.:+(A::RealCorrelationFunction{P}, B::RealCorrelationFunction{P}) where {P} = RealCorrelationFunction{P}(A.G₊₋ + B.G₊₋, A.G₋₊ + B.G₋₊)
 
 # branch for Toeplitz-vector (CorrelationMatrix) storage: cross blocks derived
 # exactly by pure sign combinations of the stored halves (no conjugation —
 # valid for arbitrarily complex-valued spectra)
-function branch(x::RealCorrelationFunction{CorrelationMatrix{ComplexF64}}, b1::Symbol, b2::Symbol)
+function branch(x::RealCorrelationFunction{P, CorrelationMatrix{ComplexF64}}, b1::Symbol, b2::Symbol) where {P<:AbstractParticle}
     (b1 in (:+, :-)) || throw(ArgumentError("branch must be :+ or :-"))
     (b2 in (:+, :-)) || throw(ArgumentError("branch must be :+ or :-"))
     if b1 == :+

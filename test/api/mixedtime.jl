@@ -157,3 +157,40 @@ end
 # hⱼₖ 族以 μ 显式进 g 因子（同 fⱼₖ_i 族、非 spectrumshift 路线）。
 # 本路线不消费 spectrumshift，与 DiracDelta/DiscreteSpectrum 的方向修复无关；
 # μ ≠ 0 的值级锚目前缺失（历史现状），如需固化另立 ED 参照守卫。
+
+
+@testset "τ↔rt 块符号钉（N2，2026-12-04 statistics-parameter plan §4.3）：费米 +i·ζ / 玻色 −i·ζ，对独立求积" begin
+	# 混合轴的统计相关相对号在装配期写进容器存储（branch 块即 IF 指数系数）。
+	# 独立参照 = 装配用的 lₖⱼ 求积原函数（fermionic_Δm 存 +im·ζₖⱼ、bosonic_Δm 存
+	# −im·ζₖⱼ——两函数装配式逐字相同、唯此号相反，不可合并去重）。
+	β = 2.0
+	Nt, Nτ = 4, 5
+	δt, δτ = 2.0 / Nt, β / Nτ
+	# 费米谱面（含复值谱）；玻色 BE 分布要求 ε > μ ⟹ 只用正支撑谱、μ ≤ 0
+	#（同 bosonic Δm 既有测试面）
+	for μ in (-0.3, 0.3), (tag, f) in (("real", semicircular()),
+	                                   ("dirac", DiracDelta(ω=0.5)),
+	                                   ("complex", IFD.get_all_fs(semicircular(), 0.2 + 0.45im)[2]))
+		xf = fermionic_Δm(f, β=β, t=2.0, Nt=Nt, Nτ=Nτ, μ=μ)
+		for k in 1:Nt+1, j in 1:Nτ
+			@test branch(xf; b1=:+, b2=:τ)[k, j] ≈
+			      im * quadgkwrapper(IFD._fermionic_lₖⱼ_disperse(f, identity, β, μ, k - 1, j - 1, δt, δτ)) atol=1.0e-12
+			@test branch(xf; b1=:τ, b2=:+)[j, k] ≈
+			      im * quadgkwrapper(IFD._fermionic_lⱼₖ_disperse(f, identity, β, μ, j - 1, k - 1, δt, δτ)) atol=1.0e-12
+		end
+		@test branch(xf; b1=:-, b2=:τ) == .-branch(xf; b1=:+, b2=:τ)
+		@test branch(xf; b1=:τ, b2=:-) == .-branch(xf; b1=:τ, b2=:+)
+	end
+	for μ in (-0.3, 0.0), f in (bounded(ω -> exp(-ω), 0.5, 3.0), DiracDelta(ω=0.5))
+		xb = bosonic_Δm(f, β=β, t=2.0, Nt=Nt, Nτ=Nτ, μ=μ)
+		for k in 1:Nt+1, j in 1:Nτ
+			# branch(+,τ)[k, j] = G₊τ[k, j] = −im·ζₖⱼ[k, j]（ζₖⱼ[k,j] = quadgkwrapper(lₖⱼ(k-1, j-1))）
+			@test branch(xb; b1=:+, b2=:τ)[k, j] ≈
+			      -im * quadgkwrapper(IFD._bosonic_lₖⱼ_disperse(f, identity, β, μ, k - 1, j - 1, δt, δτ)) atol=1.0e-12
+			@test branch(xb; b1=:τ, b2=:+)[j, k] ≈
+			      -im * quadgkwrapper(IFD._bosonic_lⱼₖ_disperse(f, identity, β, μ, j - 1, k - 1, δt, δτ)) atol=1.0e-12
+		end
+		@test branch(xb; b1=:-, b2=:τ) == .-branch(xb; b1=:+, b2=:τ)
+		@test branch(xb; b1=:τ, b2=:-) == .-branch(xb; b1=:τ, b2=:+)
+	end
+end

@@ -32,8 +32,8 @@
 # 锚：单 flavor 与 `purify`（Choi 路线，覆盖 ā–a 型配对）熵逐位互证；
 # BCS 一般核以稠密 IF 张量的前缀割 SVD 熵为锚（QuAPI/test/osee.jl 侧，
 # 与本扩展共用同一构造器）。
-# 两个重载按统计性质区分（CorrelationFunction 类型本身不分玻色/费米，
-# 由构造器名承担统计信息）：
+# 两个重载按容器的统计参数 P 分派（2026-12-04：CorrelationFunction 首参数 P
+# 落地后，构造器名与类型参数双重承担统计信息；错配 = MethodError）：
 #   fermionic：Δ[ā_p, a_q] 直接配对（复 Δ、任意 contour 均可）。
 #   bosonic：只支持**实 Δ**（虚时 Matsubara contour；实时/混合 contour 的
 #     复 Δ 对应复协方差，快速算法失效，报错）。直接配对振幅 exp(+Δ) 奇异值
@@ -51,7 +51,7 @@ using IFDiscretization: AbstractCorrelationFunction, AbstractMixedCorrelationFun
                         ImagCorrelationFunction, MixedCorrelationFunction,
                         RealCorrelationFunction, CorrelationMatrix,
                         GrassmannContourIndex, BosonicContourIndex,
-                        branch, branches, isize, rsize
+                        branch, branches, isize, rsize, Fermion, Boson
 using GaussianStates
 using GaussianStates: FermionicGaussianState, BosonicGaussianState
 using LinearAlgebra
@@ -144,12 +144,14 @@ end
 # 腿基
 # ------------------------------------------------------------------ #
 
-# 稠密 IF 的输入：普通 correlation function 或 BCS 包装（后者不是
-# AbstractCorrelationFunction 的子类型）
-const IFSource = Union{AbstractCorrelationFunction,BCSCorrelationFunction}
+# 稠密 IF 的输入：费米 correlation function 或 BCS 包装（后者不是
+# AbstractCorrelationFunction 的子类型）。统计由容器首参数 P 分派——
+# 拿错统计的容器（费米容器进玻色构造器等）从静默算错变成 MethodError
+#（2026-12-04 statistics-parameter plan §3.5）。
+const IFSource = Union{AbstractCorrelationFunction{Fermion},BCSCorrelationFunction}
 
 # flavor（band）个数：BCS bath 有 2 个
-_bands(::AbstractCorrelationFunction) = 1
+_bands(::AbstractCorrelationFunction{Fermion}) = 1
 _bands(::BCSCorrelationFunction) = 2
 
 """
@@ -224,24 +226,16 @@ end
 GrassmannHybridizationMatrix(x::IFSource) =
     GrassmannHybridizationMatrix(basis(x), _if_coefficients(x))
 
-# IF 指数中的 Δ 项：((band₁, conj₁), (band₂, conj₂), Δ 块)
-# 普通费米高斯 bath：ā Δ a
-_delta_terms(x::RealCorrelationFunction) =
-    [((1, true), (1, false), _contour_delta_realtime(x))]
-# 混合轮廓与虚时轮廓：直接消费原块（历史约定，ED 校准）
-_delta_terms(x::AbstractCorrelationFunction) =
+# IF 指数中的 Δ 项：((band₁, conj₁), (band₂, conj₂), Δ 块)——按容器统计分派。
+# 三种轮廓一律**原值**进系数态（D4，2026-12-04 statistics-parameter plan §3.5）：
+# 扩展不携带任何符号约定——容器块就是 IF 指数系数（Keldysh 内嵌约定）；旧
+# 「实时跨支翻回」删除，依据：跨支/τ↔rt 翻号形如 C′ = D C D（逐腿 ±1 对角），
+# |Ψ′⟩ = U_D|Ψ⟩ 局域幺正，任何子集的约化态谱不变、OSEE 不变。
+_delta_terms(x::AbstractCorrelationFunction{Fermion}) =
     [((1, true), (1, false), _contour_delta(x))]
-# 实时轮廓（RealCorrelationFunction）：Grassmann IF 指数使用 Keldysh 方位
-# 未吸收的交叉块（历史存储约定；统一约定把 σ_uσ_v 放进了块内，指数侧需
-# 翻回）——混合轮廓（AbstractMixed）的 dense 装配经 ED 校准直接消费原块。
-function _contour_delta_realtime(x::RealCorrelationFunction)
-    blocks = Dict((b1, b2) => begin
-            m = Matrix(branch(x; b1=b1, b2=b2))
-            (b1 == b2) || (m .*= -1)
-            m
-        end for b1 in (:+, :-), b2 in (:+, :-))
-    return _assemble_ordered(contour_ordering(x), blocks)
-end
+# 玻色：同式（系数态配对 b† Δ b；只支持实 Δ，由 BosonicGaussianState 检查）
+_delta_terms(x::AbstractCorrelationFunction{Boson}) =
+    [((1, true), (1, false), _contour_delta(x))]
 # BCS：正常 ↑↑ (ā↑Δa↑)、正常 ↓↓ (ā↓Δa↓，自旋对称下与 ↑↑ 同块)、
 # 反常 ↑↓ (ā↑Δā↓)、反常 ↓↑ (a↓Δa↑)
 _delta_terms(x::BCSCorrelationFunction) =
@@ -314,7 +308,7 @@ struct BosonicHybridizationMatrix{T}
     Δ::T
 end
 
-function BosonicHybridizationMatrix(x::AbstractCorrelationFunction; split::Bool=false)
+function BosonicHybridizationMatrix(x::AbstractCorrelationFunction{Boson}; split::Bool=false)
     chain = contour_ordering(x)
     bs = BosonicContourIndex[BosonicContourIndex(j, br) for (br, j) in chain]
     Δ = split ? BosonicSplitDelta(_contour_delta_split(x)...) : _contour_delta(x)
@@ -326,7 +320,7 @@ end
 # ------------------------------------------------------------------ #
 
 """
-    FermionicGaussianState(x::AbstractCorrelationFunction) -> FermionicGaussianState
+    FermionicGaussianState(x::AbstractCorrelationFunction{Fermion}) -> FermionicGaussianState
     FermionicGaussianState(h::GrassmannHybridizationMatrix) -> FermionicGaussianState
 
 费米 hybridization function `x` 的 IF 系数态
@@ -372,7 +366,7 @@ function GaussianStates.FermionicGaussianState(h::GrassmannHybridizationMatrix)
     return FermionicGaussianState(Γ)
 end
 
-GaussianStates.FermionicGaussianState(x::AbstractCorrelationFunction) =
+GaussianStates.FermionicGaussianState(x::AbstractCorrelationFunction{Fermion}) =
     FermionicGaussianState(GrassmannHybridizationMatrix(x))
 GaussianStates.FermionicGaussianState(x::BCSCorrelationFunction) =
     FermionicGaussianState(GrassmannHybridizationMatrix(x))
@@ -382,7 +376,7 @@ GaussianStates.FermionicGaussianState(x::BCSCorrelationFunction) =
 # ------------------------------------------------------------------ #
 
 """
-    BosonicGaussianState(x::AbstractCorrelationFunction) -> BosonicGaussianState
+    BosonicGaussianState(x::AbstractCorrelationFunction{Boson}) -> BosonicGaussianState
     BosonicGaussianState(h::BosonicHybridizationMatrix) -> BosonicGaussianState
 
 玻色 hybridization function `x` 的 IF 系数态（d→∞ 高斯极限，TEMPO/osee
@@ -434,7 +428,7 @@ function GaussianStates.BosonicGaussianState(hm::BosonicHybridizationMatrix)
     return BosonicGaussianState(Σ)
 end
 
-GaussianStates.BosonicGaussianState(x::AbstractCorrelationFunction) =
+GaussianStates.BosonicGaussianState(x::AbstractCorrelationFunction{Boson}) =
     BosonicGaussianState(BosonicHybridizationMatrix(x))
 
 end # module

@@ -46,9 +46,15 @@ Exact 路由抛「未实现」（退役面与恢复入口见文末 todolist）�
 
 | 轮廓 | 冻结核（`QuAPI()`） | 严格核（实轴） |
 |---|---|---|
-| `Δτ` | `ImagCorrelationFunction` | 退役 |
-| `Δt` | `RealCorrelationFunction` | 费米 `ExactRealCorrelationFunction`、BCS `BCSCorrelationFunction{ExactRealCorrelationFunction}`（直连同返回 normdelta） |
-| `Δm` | `MixedCorrelationFunction` | 退役 |
+| `Δτ` | `ImagCorrelationFunction{Fermion/Boson}` | 退役 |
+| `Δt` | `RealCorrelationFunction{Fermion/Boson, A}` | 费米 `ExactRealCorrelationFunction{Fermion}`、BCS `BCSCorrelationFunction{ExactRealCorrelationFunction{Fermion}}`（直连同返回 normdelta） |
+| `Δm` | `MixedCorrelationFunction{Fermion/Boson, A}` | 退役 |
+
+容器首参数 = 粒子类型 `P`（`Fermion`/`Boson`，自 ImpurityModelBase 再导出，
+`particletype` 查询；2026-12-04 statistics-parameter plan）。**符号契约**：
+`branch` 返回的块就是它进入 IF 指数时的系数——费米容器的统计相关相对号
+（混合轴 τ↔rt 块 +i·ζ / 玻色 −i·ζ）与严格实时核的跨支 Keldysh 号都在 IFD
+装配期写进存储，下游零符号直读。
 
 - 点值容器（src/corrstorages/）：Toeplitz/分支块的解析关联函数存储，
   `branch(x; b1, b2)` 按统一约定读分支块。
@@ -90,7 +96,8 @@ Exact 路由抛「未实现」（退役面与恢复入口见文末 todolist）�
 翻倍链，经用户裁决退役 @ git 82a2368）——**消费契约 = 冻结核字面放置语义**
 （= GTEMPO AnomalousPairing 四键消费）：两味 d↑/d↓ 皆物理粒子、ρ₀ 真空，
 `uu`→(ā↑,a↑)、`dd`→(ā↓,a↓)、`ud`→(ā↑,ā↓)（对产生）、`du`→(a↓,a↑)（对湮灭）；
-下游与冻结核同一 PartialIF 装配路径，零特例。
+跨支 Keldysh 号构造期收编（容器块 = Keldysh 内嵌形）。下游与冻结核同一
+PartialIF 装配路径，零特例、零符号直读。
 
 构造（全 Gaussian 闭式——对 Fock 精确提取机器精度）：① cell = 物理变量的相干态
 重叠 ⟨−γ̄'|e^{−iδt·H_cell}|γ⟩ = c₀·exp(γ̄'uγ + ½γ̄'vγ̄' + ½γwγ)（实时轴上为
@@ -192,7 +199,8 @@ scheme 类型层（`ExactKernel`/`ExactEqualDistantKernel`）保留为恢复挂�
       orders 1/2）；闭式 cell/热边与结构化 Schur 对独立 Fock 稠密参照机器精度。
       raw 闭式 = 测试参照 helper `_bcs_raw_reference.jl`、16 维 ED 工厂
       `_bcs_ed_utils.jl`。**下游**：GTEMPO 侧 BCS 严格核 blockification +
-      `exactif_bcs_pipeline`（2026-11-26 同批接线）。Δτ/Δm 仍退役，恢复前置
+      `exactif_bcs_pipeline`（2026-11-26 同批接线；2026-12-04 起核块零符号
+      直读——统计/Keldysh 相对号在 IFD 装配期收编）。Δτ/Δm 仍退役，恢复前置
       不变（虚轴消费机器立项）。
 
 **其余已知状态**

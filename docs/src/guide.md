@@ -42,14 +42,14 @@ G₊₋ = branch(corr; b1 = :+, b2 = :-)        # Keldysh 交叉块 (N+1)×(N+1)
 G₊τ = branch(corr; b1 = :+, b2 = :τ)        # 混合交叉块 (Nt+1)×Nτ
 ```
 
-严格核（`Δt(bF; N, t, scheme = ExactEqualDistantKernel())` → `ExactRealCorrelationFunction`）
+严格核（`Δt(bF; N, t, scheme = ExactEqualDistantKernel())` → `ExactRealCorrelationFunction{Fermion}`）
 的各分支块是 N×N：腿基 = 胞号 c = 1..N，没有端点占位点。
 
 Matsubara 频域数据可直变换到虚时网格：
 
 ```julia
 Δiw = [1.0 / (im * ω) for ω in ifrequencies(2.0, 64)]
-corr = Δiw_to_Δτ(Δiw; β = 2.0, N = 32)
+corr = fermion_Δiw_to_Δτ(Δiw; β = 2.0, N = 32)    # -> ImagCorrelationFunction{Fermion}
 ```
 
 ## 方案切换：冻结核 ⇄ 严格核（实轴费米）
@@ -66,7 +66,7 @@ corr = Δτ(bF; N = 32, scheme = QuAPI())     # 冻结核（默认；现行统�
 e = ExactEqualDistantKernel()               # = ExactEqualDistantKernel(EDToulouseSolver(64))
 
 # 费米实时：统一入口只返回严格容器；normdelta 经直接调用获取
-kc = Δt(bF; N = 16, t = 0.8, scheme = e)    # ExactRealCorrelationFunction（四块严格容器）
+kc = Δt(bF; N = 16, t = 0.8, scheme = e)    # ExactRealCorrelationFunction{Fermion}（四块严格容器）
 G₊₊ = branch(kc; b1 = :+, b2 = :+)          # 严格容器四块无损切片
 k, normdelta = exact_fermionic_Δt(f; β = 2.0, N = 16, t = 0.8)   # 直连（元组返回）
 ```
@@ -118,7 +118,7 @@ BCS 实时严格核与费米严格核同一用法（统一入口只返回容器�
 
 ```julia
 k, normdelta = exact_bcs_Δt(f; β = 2.0, N = 16, t = 0.8, Δ = 0.4)   # 直连（元组返回）
-kc = Δt(bC; N = 16, t = 0.8, scheme = e)                             # BCSCorrelationFunction{ExactRealCorrelationFunction}
+kc = Δt(bC; N = 16, t = 0.8, scheme = e)                             # BCSCorrelationFunction{ExactRealCorrelationFunction{Fermion}}
 ```
 
 !!! note "严格核 `exact_bcs_Δt` 的消费契约 = 冻结核字面放置语义"

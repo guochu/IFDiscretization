@@ -33,7 +33,7 @@ function _vu(ϵ, Δ)
 end
 
 """
-    struct BCSCorrelationFunction{C <: AbstractCorrelationFunction}
+    struct BCSCorrelationFunction{C <: AbstractCorrelationFunction{Fermion}}
 
 Bath correlation function of a BCS (superconducting) environment, stored as
 four blocks labeled by the (pseudo-)spin/flavor pair.
@@ -60,12 +60,15 @@ and the convenience aliases `uu`, `ud`, `du`, `dd` are exposed through
 `getproperty`.  `x[c1, c2]` with `c1, c2 ∈ (:↑, :↓)` (or `Bool`s) selects the
 block by flavor.
 """
-struct BCSCorrelationFunction{C <: AbstractCorrelationFunction}
+struct BCSCorrelationFunction{C <: AbstractCorrelationFunction{Fermion}}
 	cc::C
 	cn::C
 	nc::C
 	nn::C
 end
+
+"BCS 容器的粒子类型恒 Fermion（BCS 浴只有费米；统计由块类型决定）。"
+particletype(::Type{<:BCSCorrelationFunction}) = Fermion
 
 # function Base.getindex(x::BCSCorrelationFunction, i::Int, j::Int)
 # 	(1 <= i <= 2) || throw(BoundsError(1:2, i))
@@ -73,10 +76,10 @@ end
 # 	return ifelse(i==1, ifelse(j==1, x.cc, x.cn), ifelse(j==1, x.nc, x.nn))
 # end
 Base.getindex(x::BCSCorrelationFunction, c1::Bool, c2::Bool) = ifelse(c1, ifelse(c2, x.cc, x.cn), ifelse(c2, x.nc, x.nn))
-function BCSCorrelationFunction(; uu::AbstractCorrelationFunction, ud::AbstractCorrelationFunction, du::AbstractCorrelationFunction, dd::AbstractCorrelationFunction)
+function BCSCorrelationFunction(; uu::AbstractCorrelationFunction{Fermion}, ud::AbstractCorrelationFunction{Fermion}, du::AbstractCorrelationFunction{Fermion}, dd::AbstractCorrelationFunction{Fermion})
 	return BCSCorrelationFunction(ud, uu, dd, du)
-end 
-function BCSCorrelationFunction(corr::AbstractMatrix{<:AbstractCorrelationFunction})
+end
+function BCSCorrelationFunction(corr::AbstractMatrix{<:AbstractCorrelationFunction{Fermion}})
 	(size(corr) == (2,2)) || throw(ArgumentError("input matrix must be of size (2,2)"))
 	uu = corr[1,1]
 	ud = corr[1,2]

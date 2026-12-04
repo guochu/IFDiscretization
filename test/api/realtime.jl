@@ -71,12 +71,12 @@ end
 @testset "RealCorrelationFunction single-parametric type & general-matrix storage" begin
 	# single type parameter: both diagonal blocks share one matrix type
 	x = fermionic_Δt(semicircular(); β=2.0, N=6, t=1.0)
-	@test x isa RealCorrelationFunction{CorrelationMatrix{ComplexF64}}
+	@test x isa RealCorrelationFunction{Fermion, CorrelationMatrix{ComplexF64}}
 
 	# two-matrix constructor with dense matrices (cross pair): cross branches
 	# return the stored blocks; diagonal branches derived by the sector rule
 	# through _G₊₊/_G₋₋ — triangles exact (bitwise vs the Toeplitz derivation)
-	d = RealCorrelationFunction(Matrix(branch(x, :+, :-)), Matrix(branch(x, :-, :+)))
+	d = RealCorrelationFunction{Fermion}(Matrix(branch(x, :+, :-)), Matrix(branch(x, :-, :+)))
 	@test branch(d, :+, :-) == Matrix(branch(x, :+, :-))
 	@test branch(d, :-, :+) == Matrix(branch(x, :-, :+))
 	for (b1, b2) in ((:+, :+), (:-, :-))
@@ -87,19 +87,19 @@ end
 
 	# four-matrix CorrelationMatrix constructor: consistent cross blocks are
 	# accepted (and reduced); inconsistent ones throw
-	ok4 = RealCorrelationFunction(branch(x, :+, :+), branch(x, :+, :-),
-	                              branch(x, :-, :+), branch(x, :-, :-))
+	ok4 = RealCorrelationFunction{Fermion}(branch(x, :+, :+), branch(x, :+, :-),
+	                                      branch(x, :-, :+), branch(x, :-, :-))
 	@test ok4 == x
 	# branch returns the stored cross block itself — deep-copy before corrupting
 	bad = deepcopy(branch(x, :+, :-)); bad.ηⱼₖ .*= 2
-	@test_throws ArgumentError RealCorrelationFunction(branch(x, :+, :+), bad,
-	                                                   branch(x, :-, :+), branch(x, :-, :-))
+	@test_throws ArgumentError RealCorrelationFunction{Fermion}(branch(x, :+, :+), bad,
+	                                                           branch(x, :-, :+), branch(x, :-, :-))
 	# four general (non-Toeplitz) matrices: sector-consistent input is
 	# accepted (zeros are trivially consistent); random blocks throw
 	Z = zeros(ComplexF64, 7, 7)
-	@test RealCorrelationFunction(Z, Z, Z, Z) isa RealCorrelationFunction{Matrix{ComplexF64}}
+	@test RealCorrelationFunction{Fermion}(Z, Z, Z, Z) isa RealCorrelationFunction{Fermion, Matrix{ComplexF64}}
 	R = rand(ComplexF64, 7, 7)
-	@test_throws ArgumentError RealCorrelationFunction(R, R, R, R)
+	@test_throws ArgumentError RealCorrelationFunction{Fermion}(R, R, R, R)
 end
 
 

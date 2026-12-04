@@ -140,9 +140,9 @@ end
     @test IFD.set_quapi_tol!(1e-8) == 1e-8
     @test IFD.get_quapi_tol() == 1e-8
     IFD.set_quapi_tol!(old)
-    # Δiw_to_Δτ（utility.jl）：Matsubara → τ 装配可跑且实值
+    # fermion_Δiw_to_Δτ（utility.jl）：Matsubara → τ 装配可跑且实值
     Δiw = [1.0 / (im * ω) for ω in IFD.ifrequencies(β, 8)]
-    d = IFD.Δiw_to_Δτ(Δiw, β=β, N=6)
+    d = IFD.fermion_Δiw_to_Δτ(Δiw, β=β, N=6)
     @test size(d) == (6, 6)
     # gauss_legendre（utility.jl）：Golub–Welsch 已知性质
     xs, ws = IFD.gauss_legendre(5)

@@ -17,9 +17,9 @@ module IFDiscretization
 # / infinitetime 不在移植范围（留在 QuAPI 或按裁决删除）。
 
 export CorrelationMatrix
-export AbstractCorrelationFunction, branch, branches
+export AbstractCorrelationFunction, branch, branches, Boson, Fermion, particletype
 # imaginary time
-export ImagCorrelationFunction, Δτ, fermionic_Δτ, bosonic_Δτ, Δiw_to_Δτ
+export ImagCorrelationFunction, Δτ, fermionic_Δτ, bosonic_Δτ, fermion_Δiw_to_Δτ
 # real time
 export AbstractRealCorrelationFunction, RealCorrelationFunction, Δt, fermionic_Δt, bosonic_Δt
 # mixed time (L-shaped Kadanoff-Byam contour)
@@ -62,7 +62,9 @@ using LinearAlgebra
 
 # branch/branches 由 ImpurityModelBase 定义并 export（Green 函数侧）；
 # IFDiscretization 对同一函数在相关函数（IF）侧重载，避免双包同名函数歧义。
-import ImpurityModelBase: branch, branches
+# particletype 同款：IMB 在 bath 上定义，本包对相关函数容器补方法；
+# Boson/Fermion 经 using 进入本模块命名空间，再 export（再导出）。
+import ImpurityModelBase: branch, branches, particletype
 
 include("defaults.jl")
 include("utility.jl")

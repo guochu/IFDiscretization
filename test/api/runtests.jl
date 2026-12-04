@@ -9,7 +9,7 @@
 #      test/quapi 现在只承担自由模型上的 1/2 阶收敛断言）。
 # =============================================================================
 println("=============== test/api: correlation-function API tests ===============")
-for f in ("imagtime", "realtime", "mixedtime", "bcs",
+for f in ("imagtime", "realtime", "mixedtime", "bcs", "particles",
           "spinboson_imag", "spinboson_real", "spinboson_mixed", "bcs_grassmann")
     println(">>> $f")
     include(joinpath(@__DIR__, "$f.jl"))

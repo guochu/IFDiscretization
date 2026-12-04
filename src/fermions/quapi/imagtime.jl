@@ -14,7 +14,7 @@ The Feynman-Vernon influence functional has the form
 
 where the minus sign is absorbed into the definition of Δ compared with the
 usual convention; `i`, `j` are discrete imaginary-time step indices (nodes
-τᵢ = (i-1)δτ).  Returns an `ImagCorrelationFunction` wrapping the Toeplitz
+τᵢ = (i-1)δτ).  Returns an `ImagCorrelationFunction{Fermion}` wrapping the Toeplitz
 `CorrelationMatrix`.
 
 Arguments:
@@ -58,5 +58,5 @@ function fermionic_Δτ(f0::AbstractBoundedFunction, disperse::Function, β::Rea
     for k = 1:L-1
         ηₖⱼ[k+1] = quadgkwrapper(fₖⱼ(k))
     end
-    ImagCorrelationFunction(CorrelationMatrix{T}(ηⱼₖ, ηₖⱼ))
+    ImagCorrelationFunction{Fermion}(CorrelationMatrix{T}(ηⱼₖ, ηₖⱼ))
 end

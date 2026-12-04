@@ -72,7 +72,7 @@ end
 	@test (-A)[2, 1] ≈ -A[2, 1]
 end
 
-@testset "Δiw_to_Δτ" begin
+@testset "fermion_Δiw_to_Δτ" begin
 	β = 5.0
 	N = 20
 	ω0 = 1.0
@@ -87,28 +87,28 @@ end
 	# materialized Δ[i,j] matrices are compared.
 	for μ in (0.0, 0.3)
 		Δiw = [1/(im*ω - (ω0-μ)) for ω in ifrequencies(β, nmax)]
-		m1 = Matrix(Δiw_to_Δτ(Δiw, β=β, N=N).data)
+		m1 = Matrix(fermion_Δiw_to_Δτ(Δiw, β=β, N=N).data)
 		m2 = Matrix(fermionic_Δτ(DiracDelta(ω=ω0), β=β, N=N, μ=μ).data)
 		@test m1 ≈ m2 atol=1.0e-8
 	end
 
 	# an odd number of Matsubara frequencies is rejected
-	@test_throws ArgumentError Δiw_to_Δτ([1.0, 2.0, 3.0], β=β, N=N)
+	@test_throws ArgumentError fermion_Δiw_to_Δτ([1.0, 2.0, 3.0], β=β, N=N)
 
 	# zero hybridization gives the zero correlation matrix
-	@test iszero(Δiw_to_Δτ(zeros(2), β=β, N=N))
+	@test iszero(fermion_Δiw_to_Δτ(zeros(2), β=β, N=N))
 
 	# homogeneity: scaling the hybridization scales the output linearly
 	Δiw = [1/(im*ω - ω0) for ω in ifrequencies(β, nmax)]
-	c1 = Δiw_to_Δτ(3 .* Δiw, β=β, N=N)
-	c2 = Δiw_to_Δτ(Δiw, β=β, N=N)
+	c1 = fermion_Δiw_to_Δτ(3 .* Δiw, β=β, N=N)
+	c2 = fermion_Δiw_to_Δτ(Δiw, β=β, N=N)
 	for i in 1:N, j in 1:N
 		@test branch(c1)[i, j] ≈ 3*branch(c2)[i, j]
 	end
 
 	# a real, even hybridization gives a symmetric Toeplitz matrix
 	Δiw = [2ω0/(ω0^2 + ω^2) for ω in ifrequencies(β, nmax)]
-	c3 = Δiw_to_Δτ(Δiw, β=β, N=N)
+	c3 = fermion_Δiw_to_Δτ(Δiw, β=β, N=N)
 	@test transpose(c3) == c3
 
 	# raw-vector benchmark (Dirac): point-mass spectra are reproduced exactly,
@@ -121,7 +121,7 @@ end
 	# DiracDelta as ω → ω+μ.
 	for μ in (-0.3, 0.0, 0.3)
 		Δiw = [1/(im*ω - (ω0-μ)) for ω in ifrequencies(β, nmax)]
-		c1 = Δiw_to_Δτ(Δiw, β=β, N=N)
+		c1 = fermion_Δiw_to_Δτ(Δiw, β=β, N=N)
 		c2 = fermionic_Δτ(DiracDelta(ω=ω0), β=β, N=N, μ=μ)
 		@test c1.data.ηⱼₖ[2:end] ≈ c2.data.ηⱼₖ[2:end] atol=1.0e-8
 		@test c1.data.ηₖⱼ[2:end] ≈ c2.data.ηₖⱼ[2:end] atol=1.0e-8
@@ -143,7 +143,7 @@ end
 	fsc = semicircular()
 	for μ in (-0.3, 0.0, 0.3)
 		Δiw = [sc_mw(ω, μ) for ω in ifrequencies(β, nmax)]
-		c1 = Δiw_to_Δτ(Δiw, β=β, N=N)
+		c1 = fermion_Δiw_to_Δτ(Δiw, β=β, N=N)
 		c2 = fermionic_Δτ(fsc, β=β, N=N, μ=μ)
 		@test c1.data.ηⱼₖ[2:end] ≈ c2.data.ηⱼₖ[2:end] atol=1.0e-8
 		@test c1.data.ηₖⱼ[2:end] ≈ c2.data.ηₖⱼ[2:end] atol=1.0e-8
@@ -155,11 +155,11 @@ end
 	ωs = ifrequencies(β, div(nmax, 10))
 	Δiw = zeros(ComplexF64, length(ωs))
 	Δiw[length(ωs)÷2+1:end] .= [1/(im*ω - ω0) for ω in ωs[length(ωs)÷2+1:end]]
-	@test_throws ErrorException Δiw_to_Δτ(Δiw, β=β, N=N)
+	@test_throws ErrorException fermion_Δiw_to_Δτ(Δiw, β=β, N=N)
 
 	# a single time slice keeps only the equal-time element
 	Δiw = [1/(im*ω - (ω0-0.3)) for ω in ifrequencies(β, nmax)]
-	c1 = Δiw_to_Δτ(Δiw, β=β, N=1)
+	c1 = fermion_Δiw_to_Δτ(Δiw, β=β, N=1)
 	c2 = fermionic_Δτ(DiracDelta(ω=ω0), β=β, N=1, μ=0.3)
 	@test (c1.data.ηⱼₖ[1] + c1.data.ηₖⱼ[1]) ≈ (c2.data.ηⱼₖ[1] + c2.data.ηₖⱼ[1]) atol=1.0e-8
 end

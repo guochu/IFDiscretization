@@ -119,8 +119,28 @@ end
           entropy(sb, vcat(3:4, 7:8)) atol = 1e-10
     @test_throws BoundsError entropy(sb, [0])
     @test_throws ArgumentError entropy(sb, [1, 1])
-    # 复 Δ（实时 contour）报错
-    @test_throws ArgumentError BosonicGaussianState(corrt)
+    # 统计分派（2026-12-04）：费米容器进玻色构造器 = MethodError（容器首参数
+    # P 承担统计）；「复 Δ 报错」的 ArgumentError 路径改用玻色实时容器另钉
+    @test_throws MethodError BosonicGaussianState(corrt)
+    @test_throws MethodError FermionicGaussianState(corr_b)
+    corr_rt_b = bosonic_Δt(f0b, β=2.0, t=1.0, N=3)
+    @test_throws ArgumentError BosonicGaussianState(corr_rt_b)
+    # N4（D4 依据钉，2026-12-04 statistics-parameter plan §4.3）：实时费米容器的
+    # Keldysh 内嵌形与均匀形两份系数矩阵逐 site 熵相同——翻号 C′ = D C D
+    #（后向支 a、ā 腿各 × −1）⟹ |Ψ′⟩ = U_D|Ψ⟩ 局域幺正，约化态谱不变。
+    # 扩展从此不携带符号约定（原 _contour_delta_realtime 翻回已删）。
+    h_emb = GrassmannHybridizationMatrix(corrt)
+    Dflip = Diagonal(Float64[l.branch === :- ? -1.0 : 1.0 for l in h_emb.basis])
+    h_uni = GrassmannHybridizationMatrix(h_emb.basis, Matrix(Dflip * h_emb.Δ * Dflip))
+    s_emb = FermionicGaussianState(h_emb)
+    s_uni = FermionicGaussianState(h_uni)
+    @test nmodes(s_emb) == nmodes(s_uni)
+    @test entropy(s_emb) ≈ entropy(s_uni) atol = 1e-12
+    n = nmodes(s_emb) ÷ 2
+    for sites in ([1], [1, 2], [2, 3], [1, 2, 3])
+        @test entropy(s_emb, vcat(sites, n .+ sites)) ≈
+              entropy(s_uni, vcat(sites, n .+ sites)) atol = 1e-12
+    end
 
     # 玻色解析（矩阵级）：Δ = diag(λ₁,λ₂) ⟹ M = diag(t₁,t₂)（t_k = e^{−λ_k}），
     # 系数态 = 两个独立双模压缩对 (c₁d₁)、(c₂d₂)；单模割劈开一对 ⟹ 单模热熵

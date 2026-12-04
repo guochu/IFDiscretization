@@ -4,8 +4,9 @@
 # 【消费契约 = 冻结核字面放置语义（= GTEMPO AnomalousPairing 四键消费）】
 #   两味 d↑/d↓ 皆物理粒子：ρ₀ 真空、两带门相位 e^{−iε_d·t}；
 #   uu → (ā↑, a↑)、dd → (ā↓, a↓)、ud → (ā↑, ā↓)（对产生）、du → (a↓, a↑)（对湮灭）；
-#   跨支 Keldysh 负号由消费侧 blockification 期收编（与费米/冻结核同构）。
-#   下游零特例：PartialIF 装配走冻结核的同一 `_fullfactor` 路由。
+#   跨支 Keldysh 负号**构造期收编**（2026-12-04 statistics-parameter plan §3.4：
+#   pt 乘 `_keldysh`，容器块 = Keldysh 内嵌形，与费米严格核/冻结核同约定）。
+#   下游零特例：PartialIF 装配走冻结核的同一 `_fullfactor` 路由，零符号直读。
 #
 # 构造（全 Gaussian，闭式——对 Fock 精确提取机器精度，金标准「闭式 cell / 结构化↔稠密」）：
 #   ① cell：物理变量的相干态重叠 ⟨−γ̄'|e^{−iδt·H_cell}|γ⟩ = c₀·exp(Q)，
@@ -97,7 +98,7 @@ end
 
 """
     exact_bcs_Δt(f; β, N, t, Δ=0, μ=0, gfsolver=EDToulouseSolver(64))
-        -> (BCSCorrelationFunction{ExactRealCorrelationFunction}, normdelta)
+        -> (BCSCorrelationFunction{ExactRealCorrelationFunction{Fermion}}, normdelta)
 
 BCS（超导）浴严格 IF 核（实时 Keldysh 轮廓）——**纯耦合项严格核**（exact 核族统一契约，
 见 exact_fermionic_Δt docstring；构造见文件头注）。
@@ -117,7 +118,8 @@ BCS（超导）浴严格 IF 核（实时 Keldysh 轮廓）——**纯耦合项�
    | `ud` | (ā↑, ā↓) | 对产生 d†↑d†↓ |
    | `du` | (a↓, a↑) | 对湮灭 d↓d↑ |
 
-   跨支 Keldysh 负号由消费侧 blockification 期收编。此契约下的轮廓收缩 = 同调度
+   跨支 Keldysh 负号构造期收编（容器块 = Keldysh 内嵌形，`branch`/字段直读即
+   IF 指数系数，2026-12-04 §3.4）。此契约下的轮廓收缩 = 同调度
    **直接 Trotter 离散链的迹，机器精确**（消费参考实现 = 包内金标准
    `test/exact/_worldline.jl` 的 `bcs_worldline_particle`；ED 端到端证书 =
    `test/exact/bcs_realtime.jl`）。
@@ -254,8 +256,8 @@ function exact_bcs_Δt(f::AbstractBoundedFunction; β::Real, N::Int, t::Real,
     # 四块读出（conj ↔ eta、plain ↔ bar）；块下标 c = 1..N ↔ cell c——容器腿基 = 胞号，
     # 无零占位点（2026-11-30 去零占位；此前 comprehension 跑 0:N、点 0 置零）
     function blk(grow::Function, gcol::Function)
-        pt(i, b1, j, b2) = sgn * GA[grow(i, b1), gcol(j, b2)]
-        return ExactRealCorrelationFunction(
+        pt(i, b1, j, b2) = sgn * _keldysh(b1, b2) * GA[grow(i, b1), gcol(j, b2)]   # Keldysh 内嵌形（§3.4）
+        return ExactRealCorrelationFunction{Fermion}(
             [pt(i, :+, j, :+) for i in 1:N, j in 1:N],
             [pt(i, :+, j, :-) for i in 1:N, j in 1:N],
             [pt(i, :-, j, :+) for i in 1:N, j in 1:N],
@@ -276,7 +278,7 @@ function exact_bcs_Δt(f::AbstractBoundedFunction; β::Real, N::Int, t::Real,
         for m in (pp, mm), p in 1:size(pp, 1)
             m[p, p] += 1.0
         end
-        ExactRealCorrelationFunction(pp, x.G₊₋, x.G₋₊, mm)
+        ExactRealCorrelationFunction{Fermion}(pp, x.G₊₋, x.G₋₊, mm)
     end
     return BCSCorrelationFunction(uu=barefix(uu), ud=ud, du=du, dd=barefix(dd)),
            ν * _formb_pfaffian(G)

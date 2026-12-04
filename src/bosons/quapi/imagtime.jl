@@ -11,7 +11,7 @@ Bosonic hybridization function Δᵢⱼ on the imaginary-time axis.
 Same convention as `fermionic_Δτ`: the influence functional reads
 I = e^{Σᵢⱼ sᵢ Δᵢⱼ sⱼ} (spin/flavor indices suppressed) with the minus sign
 absorbed into Δ, `i`, `j` discrete imaginary-time step indices on a grid of
-`N` steps δτ = β/N.  Returns an `ImagCorrelationFunction` wrapping the
+`N` steps δτ = β/N.  Returns an `ImagCorrelationFunction{Boson}` wrapping the
 Toeplitz `CorrelationMatrix`.
 
 Arguments:
@@ -58,5 +58,5 @@ function bosonic_Δτ(f0::AbstractBoundedFunction, disperse::Function, β::Real,
     for k = 1:L-1
         ηₖⱼ[k+1] = quadgkwrapper(fₖⱼ(k))
     end
-    ImagCorrelationFunction(CorrelationMatrix{T}(ηⱼₖ, ηₖⱼ))
+    ImagCorrelationFunction{Boson}(CorrelationMatrix{T}(ηⱼₖ, ηₖⱼ))
 end

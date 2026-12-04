@@ -48,6 +48,30 @@ MX : (:τ,1) … (:τ,Nτ)  ++  (+,1) (−,1) (+,2) …  虚时升序接实时�
 在 `ηⱼₖ[1]`（`ηₖⱼ[1] = 0`），对角由 `ηⱼₖ[1]` 独担；严格虚时核（费米/BCS
 `exact_*_Δτ`，均已退役，约定存档）同款。
 
+## 统计与符号（2026-12-04 statistics-parameter plan）
+
+每个容器带**粒子类型首参数** `P ∈ {Fermion, Boson}`（自 ImpurityModelBase
+再导出；构造必须显式给出，数据推不出来）——`ImagCorrelationFunction{Fermion}`
+等；BCS 容器恒费米（`BCSCorrelationFunction{C<:AbstractCorrelationFunction{Fermion}}`）。
+`particletype(typeof(x))` 查询；算术（`-`/`+`/`transpose`）保 `P`，跨统计相加
+是 `MethodError`；GaussianStates 扩展与腿指标访问器按统计分派，拿错统计的
+容器从静默算错变成报错。
+
+**符号契约：`branch` 返回的块就是它进入 IF 指数时的系数**，下游零符号直读：
+
+| 容器 | 统计 | 块值 |
+|---|---|---|
+| 虚时 `ImagCorrelationFunction{P}` | 皆同 | 无统计相关号（τ 轴没有 Keldysh 号） |
+| 混合 `MixedCorrelationFunction{P}` | 玻色 | τ↔rt 四块 = `−i·ζ` |
+| 混合 `MixedCorrelationFunction{P}` | 费米 | τ↔rt 四块 = `+i·ζ`（与玻色同装配式、唯此号反，两函数不可合并） |
+| 实时冻结核 `RealCorrelationFunction{P}` | 皆同 | 跨支块带 Keldysh 相对号（统计无关） |
+| 严格实时 `ExactRealCorrelationFunction{Fermion}` | 费米 | 跨支块带 Keldysh 号（构造期收编，与冻结核同约定） |
+
+（严格核的「均匀形 vs Keldysh 内嵌形」：消元直接系数 = 均匀形，闭合边 −1、
+跨支不带号；容器存**内嵌形**——后向支场改号 η⁻→−η⁻、ā⁻→−ā⁻ 的等价写法，
+闭合边 +1、跨支块变号。两种写法是同一个二次型，符号搬家后 IFD 统一存内嵌形，
+GTEMPO 消费层与测试世界线不再各自补翻。）
+
 ## branch：分支块访问
 
 `branch(x; b1, b2)` 按 `(b1, b2) ∈ (:τ,:+),:-` 组合返回分支块矩阵：
@@ -61,7 +85,8 @@ MX : (:τ,1) … (:τ,Nτ)  ++  (+,1) (−,1) (+,2) …  虚时升序接实时�
 
 `GrassmannContourIndex` / `BosonicContourIndex` 提供单条配对访问：
 `corr[i, j]`（`i, j` 为腿指标）——Grassmann `ā–a` 方向取 Δ、`a–ā` 取
-``-\Delta``。
+``-\Delta``。费米容器配 `GrassmannContourIndex`、玻色容器配
+`BosonicContourIndex`，错配 = `MethodError`。
 
 ## 严格容器（ExactReal / ExactMixed）
 

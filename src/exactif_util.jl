@@ -10,6 +10,18 @@
 #   - BCS 实时：test/exact/bcs_realtime.jl
 # =============================================================================
 
+# ---------------- Keldysh 内嵌约定（2026-12-04 statistics-parameter plan §3.4） ----------------
+
+"跨支 Keldysh 相对号：`_keldysh(b1, b2) = b1 === b2 ? 1 : -1`。
+
+严格实时核容器 `ExactRealCorrelationFunction` 的块存 **Keldysh 内嵌形**——消元
+直接给出的均匀形系数（闭合边 −1、跨支块不带号）在后向支场改号 η⁻ → −η⁻、ā⁻ → −ā⁻
+下等价于：闭合边系数 +1、核里恰含一条后向腿的项（= 跨支块）变号、同支块不变。
+这与冻结核容器 `RealCorrelationFunction` 的跨支约定一致 ⟹ 下游（GTEMPO 消费层、
+世界线证书、GaussianStates 扩展）对两种实时容器统一零符号直读。费米与 BCS 严格
+核（bcs/exact/realtime.jl 的 pt）与测试侧独立参照共用本函数，勿在消费侧再补翻。"
+_keldysh(b1::Symbol, b2::Symbol) = b1 === b2 ? 1 : -1
+
 # ---------------- FormB（形态 B）消元原语（无 kick 严格核；← GTEMPO
 # extensions/exactif compact_delta 的 GM 换代移植，2026-11-22 契约换代） ----------------
 

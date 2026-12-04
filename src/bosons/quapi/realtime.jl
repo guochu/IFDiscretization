@@ -13,7 +13,7 @@ Same convention as `fermionic_Δt`: the influence functional reads
 I = e^{Σᵤᵥ Σᵢⱼ sᵢᵘ Δᵢⱼᵘᵛ sⱼᵛ} (spin indices suppressed) with the minus sign
 absorbed into Δ; `i`, `j` are discrete real-time step indices (nodes
 tᵢ = i·δt, δt = t/N) and `u`, `v ∈ (:+, :-)` label the forward/backward
-branch.  Returns a `RealCorrelationFunction` whose four blocks are selected by
+branch.  Returns a `RealCorrelationFunction{Boson}` whose four blocks are selected by
 `branch(x; b1, b2)`.
 
 Arguments:
@@ -58,6 +58,6 @@ function bosonic_Δt(f::AbstractBoundedFunction, disperse::Function, β::Real, N
     # secondary pair by conjugation — exact for the real-valued bosonic
     # spectral densities; stored as the unified cross pair
     #   G₊₋ = CM(−conj(b), −b)、G₋₊ = CM(−a, −conj(a))
-    return RealCorrelationFunction(CorrelationMatrix(.-conj.(ηₖⱼ), .-ηₖⱼ),
-                                   CorrelationMatrix(.-ηⱼₖ, .-conj.(ηⱼₖ)))
+    return RealCorrelationFunction{Boson}(CorrelationMatrix(.-conj.(ηₖⱼ), .-ηₖⱼ),
+                                      CorrelationMatrix(.-ηⱼₖ, .-conj.(ηⱼₖ)))
 end

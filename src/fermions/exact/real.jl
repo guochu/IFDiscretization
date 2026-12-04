@@ -53,7 +53,9 @@ bath 块沿轮廓 = 块三对角 + 热边角块，经 `_formb_chain_schur_batche
 # 腿基与谱
 腿基 = 胞 c = 1..N × ± × (a, ā)，与接口槽同号（`_exrt_legpos(c − 1, …)`；块下标 c ↔ cell c，
 = 消费侧格点的片号 c）。容器**没有零占位点**（2026-11-30 去零占位；此前 = N+1 点、点 1 恒零，
-消费侧要取子块 [2:N+1, 2:N+1]）——消费侧直接拷块即可；开放端恒等窗（若有）在容器之外。
+消费侧要取子块 [2:N+1, 2:N+1]）——消费侧直接拷块即可；块值 = **Keldysh 内嵌形**
+（2026-12-04 statistics-parameter plan §3.4：跨支相对号构造期收编，直拷即 IF 指数系数，
+下游零符号处理）；开放端恒等窗（若有）在容器之外。
 离散谱（DiracDelta/DiscreteSpectrum）物理模式直取——核对该离散链机器
 精确；连续谱 gfsolver 求积节点离散（GL-M，收敛到连续极限）。
 
@@ -186,6 +188,13 @@ end
 _strict_blocks_from_legpos(basis::Vector{GrassmannContourIndex}, Δ::Matrix{ComplexF64}) =
     (b1, b2) -> Δ[[i for (i, l) in enumerate(basis) if l.branch == b1 && l.conj],
                   [j for (j, l) in enumerate(basis) if l.branch == b2 && !l.conj]]
-_strict_real_from_legpos(basis::Vector{GrassmannContourIndex}, Δ::Matrix{ComplexF64}) =
-    (B = _strict_blocks_from_legpos(basis, Δ);
-     ExactRealCorrelationFunction(B(:+, :+), B(:+, :-), B(:-, :+), B(:-, :-)))
+# 容器块 = Keldysh 内嵌形（2026-12-04 statistics-parameter plan §3.4）：入参 Δ
+# 仍是均匀形腿位矩阵（消元直接系数），容器化一步经 `_keldysh` 把跨支块翻成
+# Keldysh 内嵌形——与冻结核容器跨支约定一致，下游零符号直读；带踢 helper 与
+# 稠密参照等全部经本函数出货的生产者自动一致。
+_strict_real_from_legpos(basis::Vector{GrassmannContourIndex}, Δ::Matrix{ComplexF64}) = begin
+    B = _strict_blocks_from_legpos(basis, Δ)          # 均匀形切片
+    embed(b1, b2) = _keldysh(b1, b2) .* B(b1, b2)     # 跨支块 × (−1) 内嵌化
+    ExactRealCorrelationFunction{Fermion}(embed(:+, :+), embed(:+, :-),
+                                          embed(:-, :+), embed(:-, :-))
+end

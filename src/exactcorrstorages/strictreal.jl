@@ -1,7 +1,7 @@
 # strictreal.jl —— 实时 Keldysh 轮廓严格核容器
 
 """
-    ExactRealCorrelationFunction(G₊₊, G₊₋, G₋₊, G₋₋) <: AbstractRealCorrelationFunction
+    ExactRealCorrelationFunction{P}(G₊₊, G₊₋, G₋₊, G₋₋) <: AbstractRealCorrelationFunction{P}
 
 实时 Keldysh 严格核（ExactKernel 族）的装配级存储：四个分支配对块
 `G[b1,b2][i, j]` = 系数 ā^{b1}_i · a^{b2}_j（`i, j` = 各支时间点 1..size(x, 1)，
@@ -12,22 +12,33 @@ raw 参照仍构造 N+1 点的块（节点 0 活）。四块相互独立（bath 
 无 sector 关系（点值容器的 branch 推导在此不适用）。
 
 `branch(x, b1, b2)` 按分支对直接返回对应字段（无损）。
+
+块值 = **Keldysh 内嵌形**（2026-12-04 statistics-parameter plan §3.4）：均匀形消元
+系数在容器化一步经 `_keldysh` 把跨支块翻成 Keldysh 相对号（与冻结核容器
+`RealCorrelationFunction` 同一跨支约定）——`branch` 出口即 IF 指数系数，下游
+（GTEMPO 消费层、世界线证书、GaussianStates 扩展）零符号直读；旧「跨支 Keldysh
+负号由消费侧 blockification 期收编」的约定随符号搬家退役。统计参数 `P`：严格
+实时核只有费米（`ExactRealCorrelationFunction{Fermion}`）。
 """
-struct ExactRealCorrelationFunction <: AbstractRealCorrelationFunction
+struct ExactRealCorrelationFunction{P<:AbstractParticle} <: AbstractRealCorrelationFunction{P}
     G₊₊::Matrix{ComplexF64}
     G₊₋::Matrix{ComplexF64}
     G₋₊::Matrix{ComplexF64}
     G₋₋::Matrix{ComplexF64}
-    function ExactRealCorrelationFunction(G₊₊::Matrix{ComplexF64},
-                                           G₊₋::Matrix{ComplexF64},
-                                           G₋₊::Matrix{ComplexF64},
-                                           G₋₋::Matrix{ComplexF64})
+    function ExactRealCorrelationFunction{P}(G₊₊::Matrix{ComplexF64},
+                                             G₊₋::Matrix{ComplexF64},
+                                             G₋₊::Matrix{ComplexF64},
+                                             G₋₋::Matrix{ComplexF64}) where {P<:AbstractParticle}
         n = size(G₊₊, 1)
         all(m -> size(m) == (n, n), (G₊₋, G₋₊, G₋₋)) ||
             throw(DimensionMismatch("四块须同阶（$n×$n）"))
-        new(G₊₊, G₊₋, G₋₊, G₋₋)
+        new{P}(G₊₊, G₊₋, G₋₊, G₋₋)
     end
 end
+
+ExactRealCorrelationFunction(args...) = throw(ArgumentError(
+    "the particle type is part of the container (P cannot be inferred from the data): " *
+    "call ExactRealCorrelationFunction{Fermion}(...) (strict real-time kernels are fermionic only)"))
 
 branch(x::ExactRealCorrelationFunction, b1::Symbol, b2::Symbol) =
     _strict_block(x, b1, b2)

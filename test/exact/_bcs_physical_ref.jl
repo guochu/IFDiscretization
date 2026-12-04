@@ -164,6 +164,7 @@ end
 核读出与 normdelta 公式同 src 契约（−antisym(G⁻¹) 逐块；ν = |c₀|^{2N}·a_edge·|Pf(B)|/Z_B）。
 """
 function bcs_chain_dense_ref(εs::AbstractVector, Vs::AbstractVector, Δ::Number, β::Real, N::Int, dt::Real;
+                             return_uniform::Bool=false,
                              fock::Bool=true)
     K = length(εs)
     M = 2K + 2
@@ -230,18 +231,28 @@ function bcs_chain_dense_ref(εs::AbstractVector, Vs::AbstractVector, Δ::Number
     GA = 0.5 .* (Ginv .- transpose(Ginv))
     # 块下标 c = 1..N ↔ cell c（容器腿基 = 胞号，无零占位点；2026-11-30 去零占位，与 src 同步）
     function blk(grow, gcol)
-        pt(i, b1, j, b2) = -GA[grow(i, b1), gcol(j, b2)]
-        return IFD.ExactRealCorrelationFunction(
+        # Keldysh 内嵌形（2026-12-04 §3.4，与 src exact_bcs_Δt 的 pt 同步）；
+        # ptraw = 均匀形（无跨支号），return_uniform 供 N3「Keldysh 嵌入层单独钉」。
+        ptraw(i, b1, j, b2) = -GA[grow(i, b1), gcol(j, b2)]
+        pt(i, b1, j, b2) = IFD._keldysh(b1, b2) * ptraw(i, b1, j, b2)
+        unif = if return_uniform
+            Dict((b1, b2) => [ptraw(i, b1, j, b2) for i in 1:N, j in 1:N]
+                 for b1 in (:+, :-), b2 in (:+, :-))
+        else
+            nothing
+        end
+        kern = IFD.ExactRealCorrelationFunction{Fermion}(
             [pt(i, :+, j, :+) for i in 1:N, j in 1:N], [pt(i, :+, j, :-) for i in 1:N, j in 1:N],
             [pt(i, :-, j, :+) for i in 1:N, j in 1:N], [pt(i, :-, j, :-) for i in 1:N, j in 1:N])
+        return kern, unif
     end
     out(c, br, fl) = islot(c, br, fl, :bar)
     inn(c, br, fl) = islot(c, br, fl, :eta)
-    kern = IFD.BCSCorrelationFunction(
-        uu=blk((i, b) -> inn(i, b, 1), (j, b) -> out(j, b, 1)),
-        dd=blk((i, b) -> inn(i, b, 2), (j, b) -> out(j, b, 2)),
-        ud=blk((i, b) -> inn(i, b, 1), (j, b) -> inn(j, b, 2)),
-        du=blk((i, b) -> out(i, b, 2), (j, b) -> out(j, b, 1)))
+    blk_uu, unif_uu = blk((i, b) -> inn(i, b, 1), (j, b) -> out(j, b, 1))
+    blk_dd, unif_dd = blk((i, b) -> inn(i, b, 2), (j, b) -> out(j, b, 2))
+    blk_ud, unif_ud = blk((i, b) -> inn(i, b, 1), (j, b) -> inn(j, b, 2))
+    blk_du, unif_du = blk((i, b) -> out(i, b, 2), (j, b) -> out(j, b, 1))
+    kern = IFD.BCSCorrelationFunction(uu=blk_uu, dd=blk_dd, ud=blk_ud, du=blk_du)
     # 裸核口径（2026-11-28，与 src exact_bcs_Δt 同约定、独立实现）：Schur 的
     # −1 接口分辨率吸收（幂零像 exp(−x̄x)，逐支撑点逐支逐味）就地扣除——
     # uu/dd 同支等时对角 +1（全部胞 c = 1..N，下标 1:size；ud/du 反常键无吸收）
@@ -251,12 +262,13 @@ function bcs_chain_dense_ref(εs::AbstractVector, Vs::AbstractVector, Δ::Number
         for m in (pp, mm), p in 1:size(pp, 1)
             m[p, p] += 1.0
         end
-        IFD.ExactRealCorrelationFunction(pp, x.G₊₋, x.G₋₊, mm)
+        IFD.ExactRealCorrelationFunction{Fermion}(pp, x.G₊₋, x.G₋₊, mm)
     end
     kern = IFD.BCSCorrelationFunction(uu=barefix(kern.uu), dd=barefix(kern.dd),
                                       ud=kern.ud, du=kern.du)
     PfB = pf_std(B)
     PfG = pf_std(G)
     ν = c0sq^N * aedge * abs(PfB) / ZB
-    return kern, ν * PfG, G, PfB
+    unif = Dict(:uu => unif_uu, :dd => unif_dd, :ud => unif_ud, :du => unif_du)
+    return return_uniform ? (kern, ν * PfG, G, PfB, unif) : (kern, ν * PfG, G, PfB)
 end

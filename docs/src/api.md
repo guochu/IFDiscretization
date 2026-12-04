@@ -46,6 +46,7 @@ RealCorrelationFunction
 MixedCorrelationFunction
 AbstractRealCorrelationFunction
 AbstractMixedCorrelationFunction
+particletype
 ```
 
 ## 冻结核（QuAPI 路线）
@@ -53,7 +54,7 @@ AbstractMixedCorrelationFunction
 ```@docs
 fermionic_Δτ
 bosonic_Δτ
-Δiw_to_Δτ
+fermion_Δiw_to_Δτ
 fermionic_Δt
 bosonic_Δt
 fermionic_Δm

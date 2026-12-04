@@ -10,11 +10,16 @@
 # =============================================================================
 """
     raw_reference_bcs_Δt(f; β, N, t, Δ=0, μ=0, gfsolver=EDToulouseSolver(64))
-        -> BCSCorrelationFunction{ExactRealCorrelationFunction}
+        -> BCSCorrelationFunction{ExactRealCorrelationFunction{Fermion}}
 
 退役 raw 收缩闭式：raw 轮廓收缩 C(v,w) = ⟨T_C Φ_p(t_v)Φ_q†(t_w)⟩
 （greater = M₀ 权 / lesser = (I−M₀) 权 + 反对易翻号），四 Nambu 分量各自
 给出四分支块（row = Φ_p 侧、col = Φ_q† 侧，等时走 greater 侧）。
+
+注：这是**退役的 raw 轮廓收缩**（闭式路径序关联），不是 IF 指数系数
+容器——只是借用 `ExactRealCorrelationFunction` 的四块存储；块值**不带**
+Keldysh 内嵌约定（消费侧 T5 自检按 raw 语义读）。统计参数按族规约写
+`{Fermion}`（BCS 浴只有费米），无符号含义。
 """
 function raw_reference_bcs_Δt(f::AbstractBoundedFunction; β::Real, N::Int, t::Real,
                               Δ::Number=0, μ::Real=0,
@@ -46,13 +51,13 @@ function raw_reference_bcs_Δt(f::AbstractBoundedFunction; β::Real, N::Int, t::
             return [-Bm[D.imp[q], D.imp[p]] for p in 1:2, q in 1:2]
         end
     end
-    blocks = Vector{ExactRealCorrelationFunction}(undef, 2 * 2)
+    blocks = Vector{ExactRealCorrelationFunction{Fermion}}(undef, 2 * 2)
     for p in 1:2, q in 1:2
         G₊₊ = [Cimp(i + 1, j + 1)[p, q] for i in 0:N, j in 0:N]
         G₊₋ = [Cimp(i + 1, n1 + j + 1)[p, q] for i in 0:N, j in 0:N]
         G₋₊ = [Cimp(n1 + i + 1, j + 1)[p, q] for i in 0:N, j in 0:N]
         G₋₋ = [Cimp(n1 + i + 1, n1 + j + 1)[p, q] for i in 0:N, j in 0:N]
-        blocks[2 * (p - 1) + q] = ExactRealCorrelationFunction(G₊₊, G₊₋, G₋₊, G₋₋)
+        blocks[2 * (p - 1) + q] = ExactRealCorrelationFunction{Fermion}(G₊₊, G₊₋, G₋₊, G₋₋)
     end
     return BCSCorrelationFunction(blocks[2], blocks[1], blocks[4], blocks[3])  # (cc,cn,nc,nn)
 end
