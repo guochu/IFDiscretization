@@ -70,6 +70,25 @@ bcs_Δt
 bcs_Δm
 ```
 
+## 无穷温窗（无限链；无 scheme）
+
+β → ∞ 虚轴 / t → ∞ 实轴的平移不变冻结核，逐 lag 增长到衰减或窗口帽。只导出两个
+入口；cache 类型与增长驱动不导出，经限定名取用。
+
+```@docs
+infinite_Δτ
+infinite_Δt
+IFDiscretization.InfiniteImagCorrelationCache
+IFDiscretization.InfiniteRealCorrelationCache
+IFDiscretization.InfiniteBCSImagCorrelationCache
+IFDiscretization.InfiniteBCSRealCorrelationCache
+IFDiscretization.current_size
+IFDiscretization.current_temperature
+IFDiscretization.current_time
+IFDiscretization.compute!
+IFDiscretization.compute_next!
+```
+
 ## 严格核（ExactKernel 族；实轴：费米 Δt + BCS Δt）
 
 虚轴/混合轴/玻色严格核与 BCS 虚/混轴严格核已退役（统一入口路由抛「未实现」；

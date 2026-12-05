@@ -52,6 +52,34 @@ Matsubara 频域数据可直变换到虚时网格：
 corr = fermion_Δiw_to_Δτ(Δiw; β = 2.0, N = 32)    # -> ImagCorrelationFunction{Fermion}
 ```
 
+## 无穷温窗
+
+β → ∞（真空）或 t → ∞ 时 Toeplitz 生成向量可逐节点按需生成。`infinite_Δτ` /
+`infinite_Δt` **不属于 `Δτ/Δt/Δm`、没有 `scheme`**（只支持 QuAPI 冻结核——逐 lag 值
+就是 `fermionic/bosonic/bcs_Δτ/Δt` 的同一批求积），**虚轴只收零温浴**：
+
+```julia
+vac = BosonicVacuum(j)                               # 零温玻色浴（j = Leggett(α = 0.1, ωc = 1.0)）
+x = infinite_Δτ(vac; δτ = 0.01)                      # 逐节点生长，直到最新元素 ≤ atol（缺省 1e-6）
+IFDiscretization.compute!(x; atol = 1e-8)            # 继续生长（cache 可续长）
+n = IFDiscretization.current_size(x)                 # 当前节点数
+
+rcache = infinite_Δt(bF; δt = 0.05)                  # 实轴：有限 β 与零温浴都合法
+Gpp = branch(rcache, :+, :+)                         # Keldysh 块按需组合（CorrelationMatrix 副本）
+```
+
+cache 转成标准容器用转换构造器（返回副本；统计取自浴）：
+
+```julia
+corr = ImagCorrelationFunction(x)                    # ≡ ImagCorrelationFunction{Boson}(CorrelationMatrix{Float64}(x.ηⱼₖ, x.ηₖⱼ))
+corr = RealCorrelationFunction(rcache)               # 交叉对存储；四支经 branch(corr; b1, b2)
+corr = BCSCorrelationFunction(infinite_Δτ(bcsvacuum(f; Δ = 0.5); δτ = 0.01))   # BCS：四味块 uu / ud / du / dd
+```
+
+`atol` 是最新元素的绝对判据；`β`（虚轴）/ `t`（实轴）只是**窗口帽**——达到帽仍未
+衰减则告警并截在帽上。判据不可达的核（连续谱零温虚时核的代数尾部等）靠帽控制窗口；
+帽绑定的 cache 与同窗有限核前缀逐位相同。
+
 ## 方案切换：冻结核 ⇄ 严格核（实轴费米）
 
 `scheme` 关键字选择核技术；bath 统计决定走哪个实现（两层分派）。

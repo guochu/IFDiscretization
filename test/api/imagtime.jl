@@ -2,8 +2,8 @@ println("------------------------------------")
 println("|      Imaginary-time Δτ           |")
 println("------------------------------------")
 
-# ← QuAPI/test/api/imagtime.jl 移植：去掉 deprecated 对照块与 infinitetime
-#   测试集（infinite_Δτ 属未移植模块，测试留在 QuAPI）
+# ← QuAPI/test/api/imagtime.jl 移植：去掉 deprecated 对照块；无穷温窗测试集（infinite_Δτ，
+#   src/infinitetime/）在文件末尾——前两个照 QuAPI 原样（只改容器写法），其后是本仓的钉
 
 
 
@@ -189,4 +189,167 @@ end
 	fhand = bounded(ε -> f.f(ε + μ), lowerbound(f) - μ, upperbound(f) - μ)
 	@test branch(fermionic_Δτ(f, β=β, N=10, μ=μ)) ==
 	      branch(fermionic_Δτ(fhand, β=β, N=10, μ=0))
+end
+
+# ---------------------------------------------------------------------------
+# 无穷温窗（infinite_Δτ；src/infinitetime/，2026-12-05 自 QuAPI 移植）。
+# 前两个 testset 照 QuAPI/test/api/imagtime.jl 的同名 testset 原样，只改容器写法：cache 经转换构造器
+# ImagCorrelationFunction(x) 变成标准容器。费米连续谱零温虚时核是代数尾部，缺省窗口内到不了 1e-6 ⟹
+# 调用必告警，包一层 @test_warn "can not decay"（玻色 Leggett 核在窗口内衰减，无告警）。其后是移植的钉
+# （plan/infinitetime-port-plan.md §5.3 N1 / N6 / N7 / N8 / N10）。
+# 帽绑定（atol = 0 ⟹ 判据恒不可达）的调用用 @test_logs：既压掉输出又钉住告警。
+# ---------------------------------------------------------------------------
+
+"两个 Toeplitz 块的前缀逐位比较（x 长 n；y 取前 n 个 lag）"
+_inft_pfx(x, y, n) = x.ηⱼₖ == y.ηⱼₖ[1:n] && x.ηₖⱼ == y.ηₖⱼ[1:n]
+
+@testset "infinite fermionic Δτ" begin
+	tol = 2.0e-2
+	β = 100
+	δτ = 0.1
+	N = round(Int, β/δτ)
+	Nh = div(N, 2)
+	spec = semicircular()
+	for μ in (-0.3, 0, 0.5)
+		bath1 = fermionicbath(spec, β=β, μ=μ)
+		bath2 = FermionicVacuum(spec, μ=μ)
+		corr1 = Δτ(bath1, N=N)
+		corr2 = @test_warn "can not decay" infinite_Δτ(bath2, δτ=δτ, β=β)
+		corr2 = ImagCorrelationFunction(corr2)
+
+		m1 = corr1.data[1:Nh, 1:Nh]
+		m2 = corr2.data[1:Nh, 1:Nh]
+
+		@test norm(m1 - m2) / norm(m1) < tol
+	end
+end
+
+@testset "infinite bosonic Δτ" begin
+	tol = 2.0e-2
+	β = 100
+	δτ = 0.1
+	N = round(Int, β/δτ)
+	Nh = div(N, 2)
+	spec = Leggett()
+
+	bath1 = bosonicbath(spec, β=β)
+	bath2 = BosonicVacuum(spec)
+	corr1 = Δτ(bath1, N=N)
+	x = @test_nowarn infinite_Δτ(bath2, δτ=δτ, β=β)     # Leggett 零温虚时核在窗口内衰减到 atol（实测 ~700 lag），无帽告警
+	corr2 = ImagCorrelationFunction(x)
+
+	m1 = corr1.data[1:Nh, 1:Nh]
+	m2 = corr2.data[1:Nh, 1:Nh]
+
+	@test norm(m1 - m2) / norm(m1) < tol
+
+end
+
+@testset "无穷温窗：零温浴帽绑定 ≡ 有限 Δτ 前缀（逐位；N1）" begin
+	# 帽 = (m−1)·δτ ⟹ 恰好 m 个 lag；逐 lag 值 = fermionic / bosonic_Δτ 的同一批求积 ⟹ 与有限核前缀逐位 ==；
+	# 转换构造器返回副本，统计随浴
+	m, δτ = 5, 0.2
+	for (tag, bath) in (("费米 分立模 μ=0", discretefermionicvacuum([1.0], [0.5]; μ=0.0)),
+						("费米 分立模 μ=0.3", discretefermionicvacuum([1.0], [0.5]; μ=0.3)),
+						("费米 连续谱 μ=-0.3", FermionicVacuum(semicircular(); μ=-0.3)),
+						("玻色 Leggett μ=0", BosonicVacuum(Leggett())),
+						("玻色 Leggett μ=-0.3", BosonicVacuum(Leggett(); μ=-0.3)))
+		x = @test_logs (:warn, r"can not decay") infinite_Δτ(bath; δτ=δτ, atol=0.0, β=(m - 1) * δτ)
+		inf = ImagCorrelationFunction(x)
+		fin = Δτ(bath; N=m, δτ=δτ)
+		@test IFD.current_size(x) == m
+		@test IFD.current_temperature(x) == m * δτ
+		@test inf.data == fin.data
+		@test inf isa ImagCorrelationFunction{particletype(typeof(bath))}
+		@test inf.data.ηⱼₖ !== x.data.ηⱼₖ && inf.data.ηₖⱼ !== x.data.ηₖⱼ
+	end
+end
+
+@testset "无穷温窗：衰减命中、compute! 续长、窗口帽与告警（N6）" begin
+	bath = discretefermionicvacuum([1.0], [0.5]; μ=0.0)
+	δτ = 0.2
+	# 分立零温虚时核指数衰减 ⟹ 缺省 atol 判据命中（无帽告警），远早于窗口帽停止
+	x = @test_nowarn infinite_Δτ(bath; δτ=δτ)
+	@test IFD.current_size(x) > 1 && IFD.current_size(x) < 100     # 实测 ~50（单模 e^{−ωτ} 衰减；帽 = 1001）
+	@test max(abs(x.ηⱼₖ[end]), abs(x.ηₖⱼ[end])) <= 1.0e-6 &&
+		  max(abs(x.ηⱼₖ[end-1]), abs(x.ηₖⱼ[end-1])) > 1.0e-6      # 停在第一个 ≤ atol 的 lag
+	@test IFD.current_temperature(x) == IFD.current_size(x) * δτ
+	# compute! 续长：已衰减则不动（同 atol 幂等）；更小 atol 继续增长
+	n1 = IFD.current_size(x)
+	n2 = @test_nowarn IFD.compute!(x; atol=1.0e-6, β=100 * δτ)
+	@test n2 == n1 == IFD.current_size(x)
+	n3 = @test_nowarn IFD.compute!(x; atol=1.0e-10, β=100 * δτ)
+	@test n3 > n1 && IFD.current_size(x) == n3
+	@test max(abs(x.ηⱼₖ[end]), abs(x.ηₖⱼ[end])) <= 1.0e-10
+	# 窗口帽：判据不可达（atol = 0）⟹ 截在帽上并告警；节点数 = round(窗口/δτ) + 1
+	y = @test_logs (:warn, r"can not decay.*β=") infinite_Δτ(bath; δτ=δτ, atol=0.0, β=10 * δτ)
+	@test IFD.current_size(y) == round(Int, 10 * δτ / δτ) + 1 == 11
+	@test IFD.current_temperature(y) == 11 * δτ
+	# 非整数帽：四舍六入五取偶
+	z = @test_logs (:warn, r"can not decay") infinite_Δτ(bath; δτ=δτ, atol=0.0, β=10.6 * δτ)
+	@test IFD.current_size(z) == 12                            # round(10.6) + 1
+end
+
+@testset "无穷温窗：窗口帽守卫（N7）" begin
+	# QuAPI 无守卫（窗口 < δ/2 时给 1 节点 cache 并告警）；本包三条守卫抛 ArgumentError
+	bath = discretefermionicvacuum([1.0], [0.5]; μ=0.0)
+	@test_throws ArgumentError infinite_Δτ(bath; δτ=0.2, β=0.1)       # 窗口 < δ/2（maxiter = round(0.5) = 0）
+	@test_throws ArgumentError infinite_Δτ(bath; δτ=0.2, β=0.0)       # 窗口 ≤ 0
+	@test_throws ArgumentError infinite_Δτ(bath; δτ=0.0, β=1.0)       # δ ≤ 0
+	@test_throws ArgumentError infinite_Δτ(bath; δτ=-0.2, β=1.0)
+	bbath = bosonicbath(Leggett(); β=2.0)
+	@test_throws ArgumentError infinite_Δt(bbath; δt=0.2, t=0.1)
+	@test_throws ArgumentError infinite_Δt(bbath; δt=0.0, t=1.0)
+	@test_throws ArgumentError infinite_Δt(bbath; δt=0.2, t=0.0)
+	vbath = bcsvacuum(DiracDelta(ω=1.0, α=0.5); Δ=0.6)
+	@test_throws ArgumentError infinite_Δτ(vbath; δτ=0.2, β=0.1)
+	@test_throws ArgumentError infinite_Δt(vbath; δt=0.2, t=0.1)
+end
+
+@testset "无穷温窗：虚轴只收零温浴（N8）" begin
+	# 有限 β 浴的虚时 lag 公式越过 τ = β 后不衰减反而增长——没有「无穷虚时核」可言，与 QuAPI 相同：裸 MethodError
+	J2(ω) = 0.2 * sqrt(max(1 - ω^2, 0.0)) / π
+	fbath = fermionicbath(spectrum(J2; lb=-1.0, ub=1.0); β=1.0, μ=0.0)
+	@test_throws MethodError infinite_Δτ(fbath; δτ=0.2)
+	@test_throws MethodError infinite_Δτ(bcsbath(fermionicbath(DiracDelta(ω=1.0, α=0.5); β=100.0, μ=0.0), Δ=0.6); δτ=0.2)
+	@test_throws MethodError infinite_Δτ(bosonicbath(Leggett(); β=2.0); δτ=0.2)
+	# 零温浴可用（费米 / 玻色 / BCS 三族）；实轴对有限 β 浴照常
+	x = @test_logs (:warn, r"can not decay") infinite_Δτ(FermionicVacuum(spectrum(J2; lb=-1.0, ub=1.0); μ=0.0); δτ=0.2, atol=0.0, β=1.0)
+	@test x isa IFD.InfiniteImagCorrelationCache
+	x = @test_logs (:warn, r"can not decay") infinite_Δτ(BosonicVacuum(Leggett()); δτ=0.2, atol=0.0, β=1.0)
+	@test x isa IFD.InfiniteImagCorrelationCache
+	x = @test_nowarn infinite_Δτ(bcsvacuum(DiracDelta(ω=1.0, α=0.5); Δ=0.6); δτ=0.2)
+	@test x isa IFD.InfiniteBCSImagCorrelationCache
+	x = @test_logs (:warn, r"can not decay") infinite_Δt(fbath; δt=0.1, atol=0.0, t=1.0)
+	@test x isa IFD.InfiniteRealCorrelationCache
+	x = @test_logs (:warn, r"can not decay") infinite_Δt(bcsbath(fermionicbath(spectrum(J2; lb=-1.0, ub=1.0); β=1.0, μ=0.0), Δ=0.6); δt=0.1, atol=0.0, t=1.0)
+	@test x isa IFD.InfiniteBCSRealCorrelationCache
+end
+
+@testset "无穷温窗：InfiniteTEMPO 虚轴消费面（N10）" begin
+	# InfiniteTEMPO/src/correlations.jl 对后端的虚轴用法（QuAPI → 本包）：cache 类型按不带参数的名进方法签名；
+	# x.ηⱼₖ / x.ηₖⱼ 是 Vector{Float64}，CorrelationMatrix{Float64}(x.ηⱼₖ, x.ηₖⱼ) 可构造；关键字 atol / β 透传
+	_inft_whichside(x::IFD.InfiniteImagCorrelationCache) = :imag
+	_inft_whichside(x::IFD.InfiniteRealCorrelationCache) = :real
+	@test _inft_whichside(IFD.InfiniteImagCorrelationCache(BosonicVacuum(Leggett()), 0.1)) === :imag
+	@test _inft_whichside(IFD.InfiniteRealCorrelationCache(bosonicbath(Leggett(); β=2.0), 0.1)) === :real
+	m, δτ = 9, 0.1
+	for (tag, bath) in (("Leggett 真空", BosonicVacuum(Leggett())),
+						("半圆真空 μ=-2", BosonicVacuum(semicircular(); μ=-2.0)),
+						("离散真空", discretebosonicvacuum([1.0], [0.5])))
+		x = @test_logs (:warn, r"can not decay") infinite_Δτ(bath; δτ=δτ, atol=0.0, β=(m - 1) * δτ)
+		@test x.ηⱼₖ isa Vector{Float64} && x.ηₖⱼ isa Vector{Float64}
+		rc = ImagCorrelationFunction{Boson}(CorrelationMatrix{Float64}(x.ηⱼₖ, x.ηₖⱼ))   # InfiniteTEMPO 的消费行原样
+		conv = ImagCorrelationFunction(x)
+		@test rc.data == conv.data && rc isa ImagCorrelationFunction{Boson}
+		@test conv.data.ηⱼₖ !== x.ηⱼₖ                                   # 转换构造器给副本
+	end
+	# 关键字透传：只给 atol 的常用形，与给 atol + β 的一致（Leggett 真空虚时核是代数尾部，1e-8 判据不可达 ⟹ 帽绑定）
+	b = BosonicVacuum(Leggett())
+	x = @test_logs (:warn, r"can not decay") infinite_Δτ(b; δτ=0.1, atol=1.0e-8)
+	@test IFD.current_size(x) == 2001
+	x = @test_logs (:warn, r"can not decay") infinite_Δτ(b; δτ=0.1, atol=1.0e-8, β=200)
+	@test IFD.current_size(x) == 2001
+	x = @test_logs (:warn, r"can not decay") infinite_Δτ(b; δτ=0.1, atol=1.0e-8, β=5.0)
+	@test IFD.current_size(x) == 51
 end

@@ -10,9 +10,9 @@ Schur 构造）。本包由 QuAPI 忠实移植而来，与上游共享约定。
 文档结构：
 
 - **[Guide](guide.md)**：从谱函数与 bath 到三种轮廓杂化矩阵的典型工作流
-  （冻结核 → 严格核 → BCS → 内部调度入口）。
+  （冻结核 → 无穷温窗 → 严格核 → BCS → 内部调度入口）。
 - **[API](api.md)**：全部导出 API 的 docstring 汇总（容器、统一入口、
-  冻结核、方案与求解器、严格核、工具）。
+  冻结核、无穷温窗、方案与求解器、严格核、工具）。
 - **[Contours and Containers](conventions.md)**：三种时间轮廓的几何与
   节点序、`branch` 分支块约定、点值容器与严格容器的槽位语义（含 BCS
   四块的有向 Wick 形式）。
@@ -71,6 +71,7 @@ src/
 ├── exactcorrstorages/     # 严格核装配级配对块容器（ExactReal/ExactMixed）
 ├── contourindex.jl        # Grassmann/BosonicContourIndex + branch 访问器
 ├── bosons/  fermions/  bcs/   # 三统计 × {quapi/ 冻结核, exact/ 严格核} + 统一入口
+├── infinitetime/              # 无穷温窗（无限链）冻结核：四个 cache + 逐 lag 增长 + infinite_Δτ/Δt 入口
 ├── defaults.jl  utility.jl
 ext/
 └── IFDiscretizationGaussianStatesExt.jl   # corr → 高斯 IF 系数态（弱依赖 GaussianStates）
@@ -95,8 +96,9 @@ julia --project=. test/runtests.jl
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-当前 12185 项全部通过（单线程约 9–11 分钟），覆盖：三种统计 × 三轮廓的冻结核、
-方案分派、费米实轴严格核（带踢 Schur 装配契约 Z ≡ 1 机器证书 + uniform 核
+当前 14532 项全部通过（单线程约 16 分钟），覆盖：三种统计 × 三轮廓的冻结核、
+无穷温窗 `infinite_Δτ` / `infinite_Δt`（QuAPI 测试集移植 + 帽绑定 cache ≡ 有限核前缀
+逐位 + InfiniteTEMPO 消费面）、方案分派、费米实轴严格核（带踢 Schur 装配契约 Z ≡ 1 机器证书 + uniform 核
 世界线消费证书 == Fock ED）、BCS 实轴严格核（冻结核字面放置语义 ED 端到端
 证书 + 闭式 cell/热边 == Fock 提取 + 结构化 Schur == 独立 Fock 稠密参照 +
 Δ=0 退化 + raw 参照自检 + Pfaffian 回归）、存档逐字节回归、

@@ -4,7 +4,8 @@
 # 单元测试 = QuAPI 原有测试的移植（不再支持的部分除外）：
 #   - api/      correlation-function API 测试（语义/约定 + 小规模物理正确性：
 #               自旋-玻色 ED 对拍 spinboson_*、Grassmann-Pfaffian 装配语义
-#               bcs_grassmann；infinitetime 测试集留在 QuAPI）
+#               bcs_grassmann；无穷温窗 infinite_Δτ/Δt 测试集 2026-12-05 随
+#               src/infinitetime/ 移植进来，在 imagtime / realtime / bcs 末尾）
 #   - quapi/    冻结核驱动的快速时间演化阶数断言：自由玻色/费米/BCS Toulouse
 #               模型上，朴素 face-value 装配 ⇒ 一阶、K/IF 拆分（Weyl-K）⇒ 二阶
 #               （9 核全覆盖；目录结构镜像 performance/，求解器为快照拷贝）

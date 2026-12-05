@@ -22,6 +22,41 @@ bF = fermionicbath(semicircular(), β = 2.0, μ = 0.3)
 `Δτ/Δt/Δm` 双层分派：第一层 = bath 统计类型（`AbstractFermionicNormalBath` /
 玻色 / `BCSCorrelationFunction` 的 bath），第二层 = `scheme::DiscretizationScheme`。
 
+### 无穷温窗（无限链）
+
+`infinite_Δτ` / `infinite_Δt` 是统一入口之外的另一族入口：β → ∞ 虚轴 / t → ∞
+实轴的平移不变冻结核（`src/infinitetime/`），Toeplitz 向量逐 lag 增长到最新
+元素 ≤ `atol`，或撞上窗口帽 `β` / `t`（撞帽则告警并截在帽上）。
+
+```julia
+using IFDiscretization, ImpurityModelBase
+
+vac = BosonicVacuum(Leggett())                    # 零温浴
+x = infinite_Δτ(vac; δτ = 0.1)                    # 逐 lag 增长到衰减（atol = 1e-6；窗口帽 β = 200）
+IFDiscretization.compute!(x; atol = 1e-8)        # cache 可续长（compute! 不导出）
+corr = ImagCorrelationFunction(x)                 # → 标准容器（副本）；统计取自浴
+
+bath = fermionicbath(semicircular(); β = 1.0, μ = 0.0)
+y = infinite_Δt(bath; δt = 0.05, t = 50.0)        # 实轴：闭 Keldysh 轮廓
+Gpm = branch(y, :+, :-)                           # 四支 Keldysh 块之一（CorrelationMatrix 副本）
+corr = RealCorrelationFunction(y)                 # → 标准容器（交叉对存储）
+```
+
+- **不属于 `Δτ/Δt/Δm`，没有 `scheme`**：只支持 QuAPI 冻结核——逐 lag 值就是
+  `fermionic/bosonic/bcs_Δτ/Δt` 的同一批求积，帽绑定的 cache 转成标准容器后与
+  同窗有限核前缀**逐位相同**。
+- **虚轴只收零温浴**（`FermionicVacuum` / `BosonicVacuum` / `BCSVacuum`）：有限 β
+  浴的虚时 lag 公式越过 τ = β 后不衰减，没有「无穷虚时核」可言（有限 β 浴是
+  `MethodError`）。实轴有限 β 与零温都合法。
+- **三个浴族都有**：费米、玻色、BCS。BCS 的两个 cache 是 QuAPI 没有的——四个
+  Bogoliubov 折叠谱各自增长，转换走 `bcs_Δτ/Δt` 同一段组合代码。实轴 cache 存
+  四个独立向量（复值谱安全，同 `fermionic_Δt`）。玻色浴的两条入口就是
+  InfiniteTEMPO 消费的接口面（`branch(x, b1, b2)` 四支、`x.ηⱼₖ` / `x.ηₖⱼ`，与
+  QuAPI 同名同义、数值逐位相同）。
+- 只导出两个入口；cache 类型与 `current_size` / `current_temperature` /
+  `current_time` / `compute!` / `compute_next!` 不导出，经 `IFDiscretization.`
+  限定名取用。
+
 ## 离散方案（src/schemes.jl）
 
 ```
@@ -130,7 +165,9 @@ Exact 路由抛「未实现」。BCS 的 QuAPI 冻结核路线（`bcs_Δτ/Δt/�
 ## 测试
 
 ```
-test/api/        关联函数 API（语义/约定 + spinboson ED 对拍 + Grassmann-Pfaffian 装配语义）
+test/api/        关联函数 API（语义/约定 + spinboson ED 对拍 + Grassmann-Pfaffian 装配语义；
+                 末尾的 imagtime / realtime / bcs 含无穷温窗 infinite_Δτ/Δt：QuAPI 六个 testset 移植 +
+                 帽绑定 cache ≡ 有限核前缀逐位、虚轴只收零温浴、InfiniteTEMPO 消费面等钉）
 test/osee.jl     GaussianStates 扩展（corr → 系数态 OSEE；无 GaussianStates 跳过）
 test/quapi/      冻结核自由模型阶数断言 + 存档逐字节回归（18+1 CSV × orders 1/2）
 test/exact/      实轴严格核金标准：fermionic_realtime.jl（费米 FormB 契约 +
@@ -144,8 +181,9 @@ test/exact/      实轴严格核金标准：fermionic_realtime.jl（费米 FormB
                  分派 testset 钉住
 ```
 
-全量：`julia --project=. test/runtests.jl`（当前 12185 绿，单线程约 9–11 分钟——
-勿加 `-t`、`BLAS.set_num_threads(1)`、勿与其它 julia 进程并行）。
+全量：`julia --project=. test/runtests.jl`（当前 14532 绿，单线程约 16 分钟——无穷温窗
+的移植测试占其中约 7 分钟，QuAPI 原参数的 `infinite fermionic Δt`（窗口 t = 100 ⟹ 1001 lag）
+一个就 3 分钟；勿加 `-t`、`BLAS.set_num_threads(1)`、勿与其它 julia 进程并行）。
 
 文档（Documenter，镜像 QuAPI 体系）：`julia --project=docs docs/make.jl`
 构建到 docs/build/（KaTeX 本地自托管，file:// 可读）；
@@ -161,6 +199,7 @@ src/
 ├── exactcorrstorages/         # 严格核配对块容器
 ├── contourindex.jl            # Grassmann/BosonicContourIndex + branch 访问器
 ├── bosons/  fermions/  bcs/   # 三统计 quapi/ 冻结核 + 费米 exact/ 严格核（实轴）+ 统一入口
+├── infinitetime/              # 无穷温窗（无限链）冻结核：四个 cache + 逐 lag 增长 + infinite_Δτ/Δt 入口
 ├── defaults.jl  utility.jl
 ext/
 └── IFDiscretizationGaussianStatesExt.jl

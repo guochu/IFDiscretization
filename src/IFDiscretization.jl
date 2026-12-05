@@ -12,9 +12,12 @@ module IFDiscretization
 # 恢复入口见 README todolist；实轴严格消费 = exact_fermionic_Δt /
 # exact_bcs_Δt 直连调用。
 #
+# 无穷温窗（无限链）冻结核：β → ∞ 虚轴 / t → ∞ 实轴的平移不变 Toeplitz 核，见
+# src/infinitetime/——只支持 QuAPI 冻结核，入口 infinite_Δτ / infinite_Δt 不带 scheme。
+#
 # 本包由 QuAPI 忠实移植而来（kernel 装配逐字未动）；接口调整见
 # plan/migration-plan.md。dense / deprecated / exactfermionic(ExactGrassmannIF)
-# / infinitetime 不在移植范围（留在 QuAPI 或按裁决删除）。
+# 不在移植范围（留在 QuAPI 或按裁决删除）。
 
 export CorrelationMatrix
 export AbstractCorrelationFunction, branch, branches, Boson, Fermion, particletype
@@ -27,6 +30,9 @@ export AbstractMixedCorrelationFunction, MixedCorrelationFunction, Δm, fermioni
 
 # bcs
 export BCSCorrelationFunction, bcs_Δτ, bcs_Δt, bcs_Δm
+
+# 无穷温窗（无限链）冻结核：β → ∞ 虚轴 / t → ∞ 实轴，Toeplitz 向量逐 lag 增长；只支持 QuAPI，无 scheme
+export infinite_Δτ, infinite_Δt
 
 # contour indices
 export AbstractContourIndex, GrassmannContourIndex, BosonicContourIndex
@@ -78,5 +84,8 @@ include("exactif_util.jl")      # FormB 消元原语（费米/BCS 实轴严格�
 include("bosons/bosons.jl")
 include("fermions/fermions.jl")
 include("bcs/bcs.jl")          # 依赖 fermions（bcs_Δ* 复用 fermionic_Δ* + disperse）
+
+# 无穷温窗（无限链）冻结核（依赖 corrstorages/bcscorr.jl 的 _dispersion / get_all_fs 与 bcs/quapi 的 _bcs_corr）
+include("infinitetime/infinitetime.jl")
 
 end
