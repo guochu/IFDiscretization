@@ -14,8 +14,8 @@
 
 实时 Keldysh 严格核的逐 cell 调度版：`cells[k]` = 第 k 个 Keldysh cell 的演化
 长度（可取 0/负），`kicks[k]` = 第 k 个 gap 的杂质踢相位 x_k = e^{−iα_k·ε_d}
-（默认全 1 = 纯浴对象）。腿点数 = length(cells)+1（节点 0..N，腿基同冻结核
-冻结核实时序）。
+（默认全 1 = 纯浴对象）。腿点数 = length(cells)+1（节点 0..N；冻结核实时容器是节点 0..N−1，
+这里的末时刻节点是带踢布局自带的）。
 
 构造（← QuAPI/src/exactfermionic.jl `exact_fermionic_Δt_cells` 移植 + 带踢
 复合）：gap 复合单粒子矩阵 + 支 = D(x_k)·W_k（杂质输出行 ×x_k），− 支 = 其

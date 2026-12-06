@@ -3,7 +3,7 @@
 
 Abstract supertype of correlation functions defined on the L-shaped
 (Kadanoff-Baym) contour, which combines an imaginary-time branch `:τ` of
-`Nτ` nodes and a real-time Keldysh part with branches `:+`/`:-` of `Nt+1`
+`Nτ` nodes and a real-time Keldysh part with branches `:+`/`:-` of `Nt`
 nodes each.  See `MixedCorrelationFunction` for the concrete implementation.
 """
 abstract type AbstractMixedCorrelationFunction{P<:AbstractParticle} <: AbstractCorrelationFunction{P} end
@@ -23,8 +23,8 @@ block storage as `RealCorrelationFunction`:
       (+,−) = G₊₋                      (−,+) = G₋₊
       (+,+) = CM(−G₋₊.ηⱼₖ, −G₊₋.ηₖⱼ)   (−,−) = CM(−G₊₋.ηⱼₖ, −G₋₊.ηₖⱼ)
 
-- `G₊τ::Matrix{ComplexF64}` — the (+,τ) cross block, `(Nt+1)×Nτ`;
-- `Gτ₊::Matrix{ComplexF64}` — the (τ,+) cross block, `Nτ×(Nt+1)`;
+- `G₊τ::Matrix{ComplexF64}` — the (+,τ) cross block, `Nt×Nτ`;
+- `Gτ₊::Matrix{ComplexF64}` — the (τ,+) cross block, `Nτ×Nt`;
   the two cross blocks are stored as independent inputs (the ζ blocks of the
   construction; they are independent in general — the fermionic
   antisymmetry ζⱼₖ = −ζₖⱼᵀ holds only at μ = 0).  The (−,τ)/(τ,−)
@@ -90,7 +90,7 @@ isize(x::MixedCorrelationFunction) = size(x.Gττ, 1)
 """
     IFD.rsize(x::MixedCorrelationFunction) -> Int
 
-混合 L 轮廓的实时段节点数 ``Nt + 1``（₊₋ 块的行数，每节点 + 先 − 后）。
+混合 L 轮廓的实时段节点数 ``Nt``（₊₋ 块的行数，每节点 + 先 − 后）。
 未导出（同 QuAPI 约定），使用时显式限定名取用。
 """
 rsize(x::MixedCorrelationFunction) = size(x.G₊₋, 1)

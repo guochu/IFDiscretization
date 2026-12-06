@@ -9,12 +9,13 @@
 | 轮廓 | 入口 | 几何 | 网格 |
 |---|---|---|---|
 | 虚时（Matsubara） | `Δτ(bath; N)` | 反周期环 | N 节点 ``\tau_m=(m-1)\delta\tau``，``\delta\tau=\beta/N`` |
-| 实时（闭 Keldysh） | `Δt(bath; N, t)` | 正支 0→t + 反支 t→0 | 每支 N+1 节点 ``t_a=a\,\delta t``，``\delta t=t/N`` |
-| 混合（Kadanoff L） | `Δm(bath; Nτ, Nt, t)` | τ 段接闭 Keldysh | τ: Nτ 节点；Keldysh 每支 Nt+1 节点 |
+| 实时（闭 Keldysh） | `Δt(bath; N, t)` | 正支 0→t + 反支 t→0 | 每支 N 节点 ``t_a=a\,\delta t``（a = 0..N−1），``\delta t=t/N`` |
+| 混合（Kadanoff L） | `Δm(bath; Nτ, Nt, t)` | τ 段接闭 Keldysh | τ: Nτ 节点；Keldysh 每支 Nt 节点 |
 
-上表是冻结核点值容器的网格。严格核容器（`ExactRealCorrelationFunction`；
+上表是冻结核点值容器的网格：三种轮廓都是「N 步 = N 个浴点」，点在胞左端，条目是整胞
+二重积分（Toeplitz：只依赖 lag）。严格核容器（`ExactRealCorrelationFunction`；
 `exact_fermionic_Δt` / `exact_bcs_Δt`，或 `Δt(bath; scheme=ExactEqualDistantKernel(s))`）
-不同：每支 **N 点 = 胞号 c = 1..N**，没有 t = 0 / t = T 端点的占位行与列——
+点数相同但含义不同：每支 **N 点 = 胞号 c = 1..N**，条目是逐胞调度的积分、非 Toeplitz——
 块下标 c ↔ 消费侧格点的片号 c（2026-11-30 去零占位；见 [ExactKernel Contract](@ref)）。
 
 ## contour_ordering：节点统一序

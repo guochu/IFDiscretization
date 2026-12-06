@@ -160,7 +160,7 @@ function _bcs_march(kcn, knc, kcc, kdu, phases, N; src = nothing,
 end
 
 """
-    weyl_k_bcs_mixed(mdl, Nτ, Nt, T) -> G₁>[t_0..t_Nt]
+    weyl_k_bcs_mixed(mdl, Nτ, Nt, T) -> G₁>[t_0..t_{Nt-1}]
 
 BCS 混合轮廓 K 侧二阶（全平衡 G₁>(t) = ⟨d↑(t)d↑†(0)⟩，不含 −i）。`G[m+1] ≈ G₁>(t_m)`。
 数据：单次 bcs_Δm 调用（ξ 环 + cn/nc 实时核）+ 反常槽位的 uv/vu 原始加权 Δm 块。
@@ -189,26 +189,26 @@ function weyl_k_bcs_mixed(mdl, Nτ, Nt, T)
     u = exp(-im * mdl.ϵd * h);  f = exp(-im * mdl.ϵd * h / 2)
     uI = exp(im * mdl.ϵd * h);  fI = exp(im * mdl.ϵd * h / 2)
     phases = [(u, f), (uI, fI)]
-    𝒜 = _bcs_march(kcn, knc, kcc, kdu, phases, Nt)
+    𝒜 = _bcs_march(kcn, knc, kcc, kdu, phases, Nt - 1)
     # ④ C 通道源：Src_k(m) = −i·[expm(h·[[−iD, 𝒱e^{−i𝓗_bk t_{m−1}}],[0, −i𝓗_bk]])]₁₂·γ_k
     D4 = ComplexF64[-im*mdl.ϵd 0; 0 im*mdl.ϵd]
-    src = [zeros(ComplexF64, 2, 2) for _ in 1:Nt]
+    src = [zeros(ComplexF64, 2, 2) for _ in 1:Nt-1]
     for k in 1:mdl.L
         ε, Δ, V = mdl.ws[k], mdl.Δ, mdl.Vs[k]
         Hbk = ComplexF64[ε Δ; conj(Δ) -ε]
         B4 = -im * Hbk
         𝒱 = ComplexF64[V 0; 0 -V]
         Eb = Matrix{ComplexF64}(I, 2, 2)      # e^{−i𝓗_bk t_{m−1}}
-        for m in 1:Nt
+        for m in 1:Nt-1
             G4 = [D4 𝒱*Eb; zeros(ComplexF64, 2, 2) B4]
             src[m] .+= (-im * exp(h * G4)[1:2, 3:4]) * γ[:, k]
             Eb *= exp(-im * h * Hbk)
         end
     end
-    C = _bcs_march(kcn, knc, kcc, kdu, phases, Nt; src = src,
+    C = _bcs_march(kcn, knc, kcc, kdu, phases, Nt - 1; src = src,
                    init = zeros(ComplexF64, 2, 2))
     # ⑤ 组装
-    return [M11 * 𝒜[m+1][1, 1] + F0 * 𝒜[m+1][1, 2] + C[m+1][1] for m in 0:Nt]
+    return [M11 * 𝒜[m+1][1, 1] + F0 * 𝒜[m+1][1, 2] + C[m+1][1] for m in 0:Nt-1]
 end
 
 """

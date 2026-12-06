@@ -26,7 +26,7 @@ module FirstOrderBosonsMixedtime
 include(joinpath(@__DIR__, "..", "..", "common", "common.jl"))
 
 """
-    frozen_mixed_naive(mdl, Nτ, Nt, T) -> G>[t_0..t_Nt]
+    frozen_mixed_naive(mdl, Nτ, Nt, T) -> G>[t_0..t_{Nt-1}]
 
 玻色混合一阶冻结核（朴素 E1 装配）。`G[m+1] ≈ G>(t_m)`。
 """
@@ -71,16 +71,16 @@ function frozen_mixed_naive(mdl, Nτ, Nt, T)
     # ② 实时支 A/C：E1 冻结核装配 A = (A0⁻¹+K)⁻¹·源（隐式、稳定）
     #    A0⁻¹ = I − u·S⁻（full-step 自由飞行）；K = face-value 因果下三角
     #    K[m,k] = −(P+X)[m−k+1]（lag m−k 直读、含对角接触 [1,1]）
-    A0inv = Matrix{ComplexF64}(I, Nt + 1, Nt + 1)
-    for j in 2:Nt+1; A0inv[j, j-1] = -u; end
-    K = zeros(ComplexF64, Nt + 1, Nt + 1)
-    for m in 1:Nt+1, k in 1:m
+    A0inv = Matrix{ComplexF64}(I, Nt, Nt)
+    for j in 2:Nt; A0inv[j, j-1] = -u; end
+    K = zeros(ComplexF64, Nt, Nt)
+    for m in 1:Nt, k in 1:m
         K[m, k] = -(P[m-k+1, 1] + Xr[m-k+1, 1])
     end
-    A = (A0inv + K) \ [1.0; zeros(ComplexF64, Nt)]          # A 通道（初值 a₀=1）
+    A = (A0inv + K) \ [1.0; zeros(ComplexF64, Nt-1)]        # A 通道（初值 a₀=1）
     # C 通道：同骨架 + ζ 跨块源（朴素：行 +1、G 节点值权重、无 ×f）
-    Svec = zeros(ComplexF64, Nt + 1)
-    for m in 1:Nt
+    Svec = zeros(ComplexF64, Nt)
+    for m in 1:Nt-1
         Svec[m+1] = sum(Xc[m+1, j] * Gτ[j] for j in 1:Nτ)
     end
     C = (A0inv + K) \ Svec

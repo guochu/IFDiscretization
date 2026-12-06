@@ -53,11 +53,11 @@ function weyl_k_bcs_realtime(mdl, N, T)
     knc(j, k) = -(X2[j, k] + P2[j, k])   # 正常 ↓↓（统一约定；≡ 旧 X−P）
     kcc(j, k) = P3[j, k] + X3[j, k]      # 反常 𝒩₁₂（统一约定；≡ 旧 P−X）
     kdu(j, k) = P4[j, k] + X4[j, k]      # 反常 𝒩₂₁（统一约定；≡ 旧 P−X）
-    𝒜 = [zeros(ComplexF64, 2, 2) for _ in 1:N+1]
+    𝒜 = [zeros(ComplexF64, 2, 2) for _ in 1:N]
     𝒜[1] = Matrix{ComplexF64}(I, 2, 2)
     D0 = [kcn(1, 1) kcc(1, 1); kdu(1, 1) knc(1, 1)]
     rowphase = [(u, f), (uI, fI)]
-    for m in 1:N
+    for m in 1:N-1
         hist = zeros(ComplexF64, 2, 2)
         for k in 1:m-1
             K = [kcn(m+1, k+1) kcc(m+1, k+1); kdu(m+1, k+1) knc(m+1, k+1)]

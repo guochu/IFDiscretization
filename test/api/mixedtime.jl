@@ -172,7 +172,7 @@ end
 	                                   ("dirac", DiracDelta(ω=0.5)),
 	                                   ("complex", IFD.get_all_fs(semicircular(), 0.2 + 0.45im)[2]))
 		xf = fermionic_Δm(f, β=β, t=2.0, Nt=Nt, Nτ=Nτ, μ=μ)
-		for k in 1:Nt+1, j in 1:Nτ
+		for k in 1:Nt, j in 1:Nτ
 			@test branch(xf; b1=:+, b2=:τ)[k, j] ≈
 			      im * quadgkwrapper(IFD._fermionic_lₖⱼ_disperse(f, identity, β, μ, k - 1, j - 1, δt, δτ)) atol=1.0e-12
 			@test branch(xf; b1=:τ, b2=:+)[j, k] ≈
@@ -183,7 +183,7 @@ end
 	end
 	for μ in (-0.3, 0.0), f in (bounded(ω -> exp(-ω), 0.5, 3.0), DiracDelta(ω=0.5))
 		xb = bosonic_Δm(f, β=β, t=2.0, Nt=Nt, Nτ=Nτ, μ=μ)
-		for k in 1:Nt+1, j in 1:Nτ
+		for k in 1:Nt, j in 1:Nτ
 			# branch(+,τ)[k, j] = G₊τ[k, j] = −im·ζₖⱼ[k, j]（ζₖⱼ[k,j] = quadgkwrapper(lₖⱼ(k-1, j-1))）
 			@test branch(xb; b1=:+, b2=:τ)[k, j] ≈
 			      -im * quadgkwrapper(IFD._bosonic_lₖⱼ_disperse(f, identity, β, μ, k - 1, j - 1, δt, δτ)) atol=1.0e-12

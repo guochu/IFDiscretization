@@ -14,8 +14,8 @@ The Feynman-Vernon influence functional has the form
     I[ā, a] = e^{Σᵤᵥ Σᵢⱼ āᵢᵘ Δᵢⱼᵘᵛ aⱼᵛ},
 
 where the minus sign is absorbed into the definition of Δ compared with the
-usual convention; `i`, `j` are discrete real-time step indices (nodes
-tᵢ = i·δt, δt = t/N) and `u`, `v ∈ (:+, :-)` label the forward/backward
+usual convention; `i`, `j` are discrete real-time step indices (bath nodes
+tᵢ = i·δt with i = 0..N−1; δt = t/N) and `u`, `v ∈ (:+, :-)` label the forward/backward
 branch.  Returns a `RealCorrelationFunction{Fermion}` whose four blocks are selected by
 `branch(x; b1, b2)`.
 
@@ -33,6 +33,7 @@ The `bath` convenience form reads `β` and `μ` from the bath object.
 fermionic_Δt(f::AbstractBoundedFunction, β::Real, t::Real, N::Int, μ::Real) = fermionic_Δt(f, identity, β, t, N, μ)
 
 function fermionic_Δt(f::AbstractBoundedFunction, disperse::Function, β::Real, t::Real, N::Int, μ::Real)
+    N >= 1 || throw(ArgumentError("N ≥ 1（got N = $N）"))
     β = convert(Float64, β)
     μ = convert(Float64, μ)
     δt = t / N
@@ -48,22 +49,22 @@ function fermionic_Δt(f::AbstractBoundedFunction, disperse::Function, β::Real,
     # fⱼₖ(-i) with the spectrum un-conjugated — the physical correlator carries
     # the same weight at forward and backward lags; conjugation is only used
     # for the branch DERIVATION, which is exact for real-valued spectra.
-    a = zeros(ComplexF64, N+1)
-    b = zeros(ComplexF64, N+1)
+    a = zeros(ComplexF64, N)
+    b = zeros(ComplexF64, N)
     a[1] = quadgkwrapper(-fⱼⱼ * g₁)
     b[1] = quadgkwrapper(fₖₖ * g₂)
-    for i = 1:N
+    for i = 1:N-1
         a[i+1] = quadgkwrapper(-fⱼₖ(i) * g₁)
         b[i+1] = quadgkwrapper(fⱼₖ(-i) * g₂)
     end
     # secondary pair computed by its own quadrature with the spectrum
     # un-conjugated — complex-spectrum safe (BCS anomalous coherence weights),
     # and for real-valued spectra bit-identical to conj(b)/conj(a)
-    c = zeros(ComplexF64, N+1)
-    d = zeros(ComplexF64, N+1)
+    c = zeros(ComplexF64, N)
+    d = zeros(ComplexF64, N)
     c[1] = quadgkwrapper(fⱼⱼ * g₂)
     d[1] = quadgkwrapper(-fₖₖ * g₁)
-    for i = 1:N
+    for i = 1:N-1
         c[i+1] = quadgkwrapper(fⱼₖ(i) * g₂)
         d[i+1] = quadgkwrapper(-fⱼₖ(-i) * g₁)
     end

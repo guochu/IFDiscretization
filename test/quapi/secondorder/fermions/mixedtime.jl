@@ -60,7 +60,7 @@ function mathcalK(mdl, D)
 end
 
 """
-    weyl_k_mixed(mdl, Nτ, Nt, T) -> G>[t_0..t_Nt]
+    weyl_k_mixed(mdl, Nτ, Nt, T) -> G>[t_0..t_{Nt-1}]
 
 费米混合全 fermionic_Δm K 侧二阶（全平衡 G>）。`G[m+1] ≈ G>(t_m)`。
 """
@@ -116,8 +116,8 @@ function weyl_k_mixed(mdl, Nτ, Nt, T)
     Xc = branch(dm; b1=:+, b2=:τ)
     Δ(j, k) = -(Xr[j, k] + P[j, k])
     d0 = Δ(1, 1)
-    A = zeros(ComplexF64, Nt + 1); A[1] = 1.0
-    for m in 1:Nt
+    A = zeros(ComplexF64, Nt); A[1] = 1.0
+    for m in 1:Nt-1
         s = 0.0 + 0.0im
         for k in 1:m-1
             s += Δ(m+1, k+1) * (A[k] + A[k+1]) / 2
@@ -127,8 +127,8 @@ function weyl_k_mixed(mdl, Nτ, Nt, T)
     # ③ C 通道：同一条 Weyl-K 递推（η 块核）+ 局部 Duhamel 源
     #    S_m = Σ_k(−iV_k)·I_k(m)·(−γrow[k])，I_k(m) = ζ 块实时侧因子的 cell 积分
     #    （相位基准 e^{−iε_a t_{m−1}}·e^{−iϵ_d h}——错误的基准导致一阶病态）
-    C = zeros(ComplexF64, Nt + 1)
-    for m in 1:Nt
+    C = zeros(ComplexF64, Nt)
+    for m in 1:Nt-1
         s = 0.0 + 0.0im
         for k in 1:m-1
             s += Δ(m+1, k+1) * (C[k] + C[k+1]) / 2

@@ -46,7 +46,7 @@ corr = RealCorrelationFunction(y)                 # → 标准容器（交叉对
 
 - **不属于 `Δτ/Δt/Δm`，没有 `scheme`**：只支持 QuAPI 冻结核——逐 lag 值就是
   `fermionic/bosonic/bcs_Δτ/Δt` 的同一批求积，帽绑定的 cache 转成标准容器后与
-  同窗有限核前缀**逐位相同**。
+  同窗有限核**逐位相同**。
 - **虚轴只收零温浴**（`FermionicVacuum` / `BosonicVacuum` / `BCSVacuum`）：有限 β
   浴的虚时 lag 公式越过 τ = β 后不衰减，没有「无穷虚时核」可言（有限 β 浴是
   `MethodError`）。实轴有限 β 与零温都合法。

@@ -37,11 +37,11 @@ function quapi_mixed(β, ε, Δ, ωs, λs; Nt, Nτ, t, μ=0.0)
     Wτ = exp(-δτ * Hs)          # imaginary-time propagator
 
     corr = bosonic_Δm(DiscreteSpectrum(ωs, λs .^ 2), β=β, Nτ=Nτ, t=t, Nt=Nt, μ=μ)
-    Gpp = Matrix(branch(corr, b1=:+, b2=:+))   # (Nt+1)×(Nt+1), nodes 0..Nt
+    Gpp = Matrix(branch(corr, b1=:+, b2=:+))   # Nt×Nt, nodes 0..Nt-1
     Gpm = Matrix(branch(corr, b1=:+, b2=:-))
     Gmp = Matrix(branch(corr, b1=:-, b2=:+))
     Gmm = Matrix(branch(corr, b1=:-, b2=:-))
-    Gpt = Matrix(branch(corr, b1=:+, b2=:τ))   # ×(Nτ), τ nodes s-_0, c_2..c_Nτ
+    Gpt = Matrix(branch(corr, b1=:+, b2=:τ))   # Nt×(Nτ), τ nodes s-_0, c_2..c_Nτ
     Gmt = Matrix(branch(corr, b1=:-, b2=:τ))
     Gtp = Matrix(branch(corr, b1=:τ, b2=:+))
     Gtm = Matrix(branch(corr, b1=:τ, b2=:-))
@@ -83,8 +83,8 @@ function quapi_mixed(β, ε, Δ, ωs, λs; Nt, Nτ, t, μ=0.0)
             end
             Pτ *= Wτ[idx(sp[1]), idx(ct[end])]
             # influence functional
-            Sfp = vcat(sp, sa)              # extended + nodes 0..Nt
-            Sgq = vcat(sm, sb)              # extended - nodes 0..Nt
+            Sfp = sp                        # + nodes 0..Nt-1 (endpoints s±_Nt carry no bath vertex)
+            Sgq = sm                        # - nodes 0..Nt-1
             Sτ = vcat(sm[1], ct)            # τ nodes s-_0, c_2..c_Nτ
             v = vcat(Sfp, Sgq, Sτ)
             IF = exp(dot(v, G, v))

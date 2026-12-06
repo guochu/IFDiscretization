@@ -86,8 +86,8 @@ function frozen_mixed_naive(mdl, Nτ, Nt, T)
     end
     # ② 实时支 A（face-value Δ = −(P+X)、矩形源、接触对角隐式稳定化）
     Δ(j, k) = -(Xr[j, k] + P[j, k]); d0 = Δ(1, 1)
-    A = zeros(ComplexF64, Nt + 1); A[1] = 1.0
-    for m in 1:Nt
+    A = zeros(ComplexF64, Nt); A[1] = 1.0
+    for m in 1:Nt-1
         s = 0.0 + 0.0im
         for k in 1:m-1
             s += Δ(m+1, k+1) * A[k]
@@ -95,8 +95,8 @@ function frozen_mixed_naive(mdl, Nτ, Nt, T)
         A[m+1] = (u*A[m] - f*s - f*d0*A[m]/2) / (1 + f*d0/2)
     end
     # ③ C 通道：连续卷积递推 + 全历史 Duhamel 源（ζ 因式分解的实时侧因子）×朴素 γ
-    C = zeros(ComplexF64, Nt + 1)
-    for m in 1:Nt
+    C = zeros(ComplexF64, Nt)
+    for m in 1:Nt-1
         tm = m * h
         S = 0.0 + 0.0im
         for k in 1:mdl.L

@@ -45,12 +45,12 @@ stored blocks directly; the diagonal branches are derived by the sector rule
 `_G₋₋`), mirroring the general-matrix handling of the previous
 diagonal-pair storage.
 
-`i, j` run over the `N+1` nodes tᵢ = i·δt of each branch.
+`i, j` run over the `N` nodes tᵢ = i·δt (i = 0..N−1) of each branch.
 
 The exponent of the discretized Feynman-Vernon influence functional built
 from these blocks (the minus sign is absorbed into Δ, see
 `AbstractCorrelationFunction`).  With branch labels
-`b₁, b₂ ∈ (:+, :-)` and `i, j` running over the `N+1` nodes of the
+`b₁, b₂ ∈ (:+, :-)` and `i, j` running over the `N` nodes of the
 respective branch,
 
 - fermionic bath, with Grassmann fields `a` (annihilation) and `ā`

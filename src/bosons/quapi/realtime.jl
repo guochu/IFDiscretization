@@ -11,8 +11,8 @@ contour.
 
 Same convention as `fermionic_Δt`: the influence functional reads
 I = e^{Σᵤᵥ Σᵢⱼ sᵢᵘ Δᵢⱼᵘᵛ sⱼᵛ} (spin indices suppressed) with the minus sign
-absorbed into Δ; `i`, `j` are discrete real-time step indices (nodes
-tᵢ = i·δt, δt = t/N) and `u`, `v ∈ (:+, :-)` label the forward/backward
+absorbed into Δ; `i`, `j` are discrete real-time step indices (bath nodes
+tᵢ = i·δt with i = 0..N−1; δt = t/N) and `u`, `v ∈ (:+, :-)` label the forward/backward
 branch.  Returns a `RealCorrelationFunction{Boson}` whose four blocks are selected by
 `branch(x; b1, b2)`.
 
@@ -35,6 +35,7 @@ instability.
 bosonic_Δt(f::AbstractBoundedFunction, β::Real, N::Int, δt::Real, μ::Real) = bosonic_Δt(f, identity, β, N, δt, μ)
 
 function bosonic_Δt(f::AbstractBoundedFunction, disperse::Function, β::Real, N::Int, δt::Real, μ::Real)
+    N >= 1 || throw(ArgumentError("N ≥ 1（got N = $N）"))
     β = convert(Float64, β)
     μ = convert(Float64, μ)
     fⱼₖ(Δk) = _bosonic_fⱼₖ_r_disperse(f, disperse, β, μ, Δk, δt)
@@ -47,11 +48,11 @@ function bosonic_Δt(f::AbstractBoundedFunction, disperse::Function, β::Real, N
     # storage of the cross branches is bit-identically reproduced for the
     # real-valued bosonic spectra — verified in the alignment tests), halving
     # the quadgk cost of the construction
-    ηⱼₖ = zeros(ComplexF64, N+1)
-    ηₖⱼ = zeros(ComplexF64, N+1)
+    ηⱼₖ = zeros(ComplexF64, N)
+    ηₖⱼ = zeros(ComplexF64, N)
     ηⱼₖ[1] = quadgkwrapper(-fⱼⱼ)
     ηₖⱼ[1] = quadgkwrapper(-fₖₖ)
-    for i = 1:N
+    for i = 1:N-1
         ηⱼₖ[i+1] = quadgkwrapper(-fⱼₖ(i))
         ηₖⱼ[i+1] = quadgkwrapper(-fₖⱼ(-i))
     end

@@ -9,7 +9,7 @@ statistics-dependent relative sign, 2026-12-04 statistics-parameter plan §3.4):
 the influence functional reads
 I = e^{Σᵤᵥ Σᵢⱼ sᵢᵘ Δᵢⱼᵘᵛ sⱼᵛ} (spin indices suppressed) with the minus sign
 absorbed into Δ; `u`, `v ∈ (:+, :-, :τ)` label the forward/backward real-time
-branch (Nt+1 nodes, δt = t/Nt) and the imaginary-time branch (Nτ nodes,
+branch (Nt nodes tᵢ = i·δt, i = 0..Nt−1; δt = t/Nt) and the imaginary-time branch (Nτ nodes,
 δτ = β/Nτ).  Returns a `MixedCorrelationFunction{Boson}` with the τ↔rt
 cross blocks stored as `−i·ζ` (`fermionic_Δm` stores the same quadratures
 as `+i·ζ`; the two assemblies are literally identical except this sign —
@@ -37,6 +37,7 @@ bosonic_Δm(f::AbstractBoundedFunction; β::Real, Nτ::Int, t::Real, Nt::Int, μ
                                         f, identity, β=β, Nτ=Nτ, t=t, Nt=Nt, μ=μ, δτ=δτ)
 
 function bosonic_Δm(f::AbstractBoundedFunction, disperse::Function; β::Real, Nτ::Int, t::Real, Nt::Int, μ::Real=0, δτ::Real=β/Nτ)
+    Nt >= 1 || throw(ArgumentError("Nt ≥ 1（got Nt = $Nt）"))
     δt = t / Nt
     # real time
     fⱼₖ(Δk) = _bosonic_fⱼₖ_r_disperse(f, disperse, β, μ, Δk, δt)
@@ -57,27 +58,27 @@ function bosonic_Δm(f::AbstractBoundedFunction, disperse::Function; β::Real, N
     N, M = Nt, Nτ
 
     # real time
-    ηⱼₖ = zeros(ComplexF64, Nt+1)
-    ηₖⱼ = zeros(ComplexF64, Nt+1)
-    ηⱼₖ₂ = zeros(ComplexF64, Nt+1)
-    ηₖⱼ₂ = zeros(ComplexF64, Nt+1)
+    ηⱼₖ = zeros(ComplexF64, Nt)
+    ηₖⱼ = zeros(ComplexF64, Nt)
+    ηⱼₖ₂ = zeros(ComplexF64, Nt)
+    ηₖⱼ₂ = zeros(ComplexF64, Nt)
 
     ηⱼₖ[1] = quadgkwrapper(-fⱼⱼ)
-    for i = 1:Nt
+    for i = 1:Nt-1
         ηⱼₖ[i+1] = quadgkwrapper(-fⱼₖ(i))
     end
     ηₖⱼ[1] = quadgkwrapper(-fₖₖ)
-    for i = 1:Nt
+    for i = 1:Nt-1
         ηₖⱼ[i+1] = quadgkwrapper(-fₖⱼ(-i))
     end
     # secondary pair (lags: un-conjugated negative-lag route; contacts: the
     # bosonic contact kernels fⱼⱼ/fₖₖ are not a conjugate-symmetric pair, so
     # the contacts are the conjugates of the primary contacts — exact for the
     # real-valued bosonic spectral densities)
-    for i = 1:Nt
+    for i = 1:Nt-1
         ηⱼₖ₂[i+1] = quadgkwrapper(-fₖⱼ(i))
     end
-    for i = 1:Nt
+    for i = 1:Nt-1
         ηₖⱼ₂[i+1] = quadgkwrapper(-fⱼₖ(-i))
     end
     ηⱼₖ₂[1] = conj(ηₖⱼ[1])
@@ -98,10 +99,10 @@ function bosonic_Δm(f::AbstractBoundedFunction, disperse::Function; β::Real, N
     end
 
     # mix time
-    ζⱼₖ = zeros(ComplexF64, M, N+1)
-    ζₖⱼ = zeros(ComplexF64, N+1, M)
+    ζⱼₖ = zeros(ComplexF64, M, N)
+    ζₖⱼ = zeros(ComplexF64, N, M)
 
-    for j = 1:M, k = 1:N+1
+    for j = 1:M, k = 1:N
         ζⱼₖ[j,k] = quadgkwrapper(lⱼₖ(j-1,k-1))
         ζₖⱼ[k,j] = quadgkwrapper(lₖⱼ(k-1,j-1))
     end

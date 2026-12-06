@@ -13,8 +13,8 @@ The Feynman-Vernon influence functional has the form
 
 where the minus sign is absorbed into the definition of Δ compared with the
 usual convention; `i`, `j` are discrete step indices and `u`, `v ∈ (:+, :-, :τ)`
-label the branch: `:+`/`:-` the forward/backward real-time branch (Nt+1 nodes
-tᵢ = i·δt, δt = t/Nt), `:τ` the imaginary-time branch (Nτ nodes
+label the branch: `:+`/`:-` the forward/backward real-time branch (Nt nodes
+tᵢ = i·δt with i = 0..Nt−1; δt = t/Nt), `:τ` the imaginary-time branch (Nτ nodes
 τᵢ = (i-1)δτ, δτ = β/Nτ).  Returns a `MixedCorrelationFunction{Fermion}`; the τ↔rt cross
 blocks are stored as `+i·ζ` (statistics-dependent relative sign written into
 the storage at assembly time — 2026-12-04 statistics-parameter plan §3.4; the
@@ -37,6 +37,7 @@ fermionic_Δm(f::AbstractBoundedFunction; β::Real, Nτ::Int, t::Real, Nt::Int, 
                 f, identity, β=β, Nτ=Nτ, t=t, Nt=Nt, μ=μ, δτ=δτ)
 
 function fermionic_Δm(f::AbstractBoundedFunction, disperse::Function; β::Real, Nτ::Int, t::Real, Nt::Int, μ::Real=0, δτ::Real=β/Nτ)
+    Nt >= 1 || throw(ArgumentError("Nt ≥ 1（got Nt = $Nt）"))
     δt = t / Nt
     g₁(ε) = fermidirac(β, μ - disperse(ε))
     g₂(ε) = fermidirac(β, disperse(ε) - μ)
@@ -57,27 +58,27 @@ function fermionic_Δm(f::AbstractBoundedFunction, disperse::Function; β::Real,
     N, M = Nt, Nτ
 
     # real time
-    ηⱼₖ = zeros(ComplexF64, Nt+1)
-    ηₖⱼ = zeros(ComplexF64, Nt+1)
-    ηⱼₖ₂ = zeros(ComplexF64, Nt+1)
-    ηₖⱼ₂ = zeros(ComplexF64, Nt+1)
+    ηⱼₖ = zeros(ComplexF64, Nt)
+    ηₖⱼ = zeros(ComplexF64, Nt)
+    ηⱼₖ₂ = zeros(ComplexF64, Nt)
+    ηₖⱼ₂ = zeros(ComplexF64, Nt)
 
     ηⱼₖ[1] = quadgkwrapper(-fⱼⱼ * g₁)
-    for i = 1:Nt
+    for i = 1:Nt-1
         ηⱼₖ[i+1] = quadgkwrapper(-fⱼₖ(i) * g₁)
     end
     ηₖⱼ[1] = quadgkwrapper(fₖₖ * g₂)
-    for i = 1:Nt
+    for i = 1:Nt-1
         ηₖⱼ[i+1] = quadgkwrapper(fⱼₖ(-i) * g₂)
     end
     # secondary pair (un-conjugated spectrum; equals conj of the primary pair
     # for real-valued spectra)
     ηⱼₖ₂[1] = quadgkwrapper(fⱼⱼ * g₂)
-    for i = 1:Nt
+    for i = 1:Nt-1
         ηⱼₖ₂[i+1] = quadgkwrapper(fⱼₖ(i) * g₂)
     end
     ηₖⱼ₂[1] = quadgkwrapper(-fₖₖ * g₁)
-    for i = 1:Nt
+    for i = 1:Nt-1
         ηₖⱼ₂[i+1] = quadgkwrapper(-fⱼₖ(-i) * g₁)
     end
 
@@ -96,10 +97,10 @@ function fermionic_Δm(f::AbstractBoundedFunction, disperse::Function; β::Real,
     end
 
     # mix time
-    ζⱼₖ = zeros(ComplexF64, M, N+1)
-    ζₖⱼ = zeros(ComplexF64, N+1, M)
+    ζⱼₖ = zeros(ComplexF64, M, N)
+    ζₖⱼ = zeros(ComplexF64, N, M)
 
-    for j = 1:M, k = 1:N+1
+    for j = 1:M, k = 1:N
         ζⱼₖ[j,k] = quadgkwrapper(lⱼₖ(j-1,k-1))
         ζₖⱼ[k,j] = quadgkwrapper(lₖⱼ(k-1,j-1))
     end

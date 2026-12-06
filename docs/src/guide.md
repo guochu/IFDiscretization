@@ -38,12 +38,13 @@ corr = Δm(bF; Nτ = 8, Nt = 8, t = 0.8)      # 混合 Kadanoff–Baym L 形回�
 
 ```julia
 Gττ = branch(corr; b1 = :τ, b2 = :τ)        # 虚时环 N×N
-G₊₋ = branch(corr; b1 = :+, b2 = :-)        # Keldysh 交叉块 (N+1)×(N+1)
-G₊τ = branch(corr; b1 = :+, b2 = :τ)        # 混合交叉块 (Nt+1)×Nτ
+G₊₋ = branch(corr; b1 = :+, b2 = :-)        # Keldysh 交叉块 N×N
+G₊τ = branch(corr; b1 = :+, b2 = :τ)        # 混合交叉块 Nt×Nτ
 ```
 
 严格核（`Δt(bF; N, t, scheme = ExactEqualDistantKernel())` → `ExactRealCorrelationFunction{Fermion}`）
-的各分支块是 N×N：腿基 = 胞号 c = 1..N，没有端点占位点。
+的各分支块同样是 N×N，但腿基 = 胞号 c = 1..N（逐胞调度的积分，非 Toeplitz），与冻结核的浴点（lag 序列、胞左端）
+不是一回事。
 
 Matsubara 频域数据可直变换到虚时网格：
 

@@ -57,7 +57,7 @@ end
 			fkk = IFD._fₖₖ_r_disperse(f, identity, δt)
 			hist_c = [quadgkwrapper(fjj * g₂)]; hist_b = [quadgkwrapper(fkk * g₂)]
 			hist_a = [quadgkwrapper(-fjj * g₁)]; hist_d = [quadgkwrapper(-fkk * g₁)]
-			for i in 1:N
+			for i in 1:N-1
 				push!(hist_c, quadgkwrapper(fk(i) * g₂));  push!(hist_b, quadgkwrapper(fk(-i) * g₂))
 				push!(hist_a, quadgkwrapper(-fk(i) * g₁)); push!(hist_d, quadgkwrapper(-fk(-i) * g₁))
 			end
@@ -178,7 +178,7 @@ end
 	for f in (semicircular(),)
 		bath = fermionicbath(f, β=β, μ=0)
 		x = @test_warn "can not decay" infinite_Δt(bath, δt=δt, rtol=1.0e-12, t=50)
-		N = IFD.current_size(x) - 1
+		N = IFD.current_size(x)
 		dt = fermionic_Δt(f, β=β, N=N, t=N*δt, μ=0)
 		# primary Toeplitz vectors ≡ G₊₊
 		@test x.ηⱼₖ ≈ branch(dt, :+, :+).ηⱼₖ atol=1.0e-12
@@ -201,7 +201,7 @@ end
 	for f in (Leggett(),)
 		bath = bosonicbath(f, β=β, μ=0)
 		x = @test_warn "can not decay" infinite_Δt(bath, δt=δt, rtol=1.0e-12, t=50)
-		N = IFD.current_size(x) - 1
+		N = IFD.current_size(x)
 		dt = bosonic_Δt(f, β=β, N=N, t=N*δt, μ=0)
 		@test x.ηⱼₖ ≈ branch(dt, :+, :+).ηⱼₖ atol=1.0e-12
 		@test x.ηₖⱼ ≈ branch(dt, :+, :+).ηₖⱼ atol=1.0e-12

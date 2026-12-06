@@ -31,7 +31,7 @@ module FirstOrderBCSMixedtime
 include(joinpath(@__DIR__, "..", "..", "secondorder", "bcs", "common.jl"))
 
 """
-    bcs_mixed_naive(mdl, Nτ, Nt, T) -> G₁>[t_0..t_Nt]
+    bcs_mixed_naive(mdl, Nτ, Nt, T) -> G₁>[t_0..t_{Nt-1}]
 
 BCS 混合一阶冻结核（naive 装配）。`G[m+1] ≈ G₁>(t_m)`（不含 −i）。
 """
@@ -109,11 +109,11 @@ function bcs_mixed_naive(mdl, Nτ, Nt, T)
     # ④ A / C 通道（face-value 递推；C 带逐 cell 矩形 Duhamel 源）
     #    cellSrc(m) = −i·h·Σ_k 𝒱_k·e^{−i𝓗_bk t_m}·γ_k（bath 相位冻结在 cell 左端点，
     #    −i 因子同 secondorder Duhamel 约定；E_D 传播由 Pph 承担）
-    A = [zeros(ComplexF64, 2, 2) for _ in 1:Nt+1]
-    C = [zeros(ComplexF64, 2) for _ in 1:Nt+1]
+    A = [zeros(ComplexF64, 2, 2) for _ in 1:Nt]
+    C = [zeros(ComplexF64, 2) for _ in 1:Nt]
     A[1] = Matrix{ComplexF64}(I, 2, 2)
     Ebs = [Matrix{ComplexF64}(I, 2, 2) for _ in 1:mdl.L]    # e^{−i𝓗_bk t_m}
-    for m in 1:Nt
+    for m in 1:Nt-1
         sA = zeros(ComplexF64, 2, 2)
         sC = zeros(ComplexF64, 2)
         for k in 1:m-1
@@ -133,7 +133,7 @@ function bcs_mixed_naive(mdl, Nτ, Nt, T)
         C[m+1] = Pph * (C[m] - sC + cellSrc)
     end
     # ⑤ 组装
-    return [M11 * A[m+1][1, 1] + F0 * A[m+1][1, 2] + C[m+1][1] for m in 0:Nt]
+    return [M11 * A[m+1][1, 1] + F0 * A[m+1][1, 2] + C[m+1][1] for m in 0:Nt-1]
 end
 
 """

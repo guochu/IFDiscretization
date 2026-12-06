@@ -23,9 +23,9 @@ module SecondOrderBosonsRealtime
 include(joinpath(@__DIR__, "..", "..", "common", "common.jl"))
 
 """
-    weyl_k_realtime(mdl, N, T) -> (A[1..N], h)
+    weyl_k_realtime(mdl, N, T) -> (A[1..N-1], h)
 
-实时 K 侧二阶（Weyl-K 隐式梯形）。`A[m] ≈ A(t_m)`。
+实时 K 侧二阶（Weyl-K 隐式梯形）。`A[m] ≈ A(t_m)`（容器 N 点 ⟹ 节点 0..N−1）。
 """
 function weyl_k_realtime(mdl, N, T)
     h = T / N
@@ -35,9 +35,9 @@ function weyl_k_realtime(mdl, N, T)
     P = branch(corr; b1=:+, b2=:+)
     X = branch(corr; b1=:+, b2=:-)
     d0 = -(P[1, 1] + X[1, 1])                   # 等时接触三角
-    A = zeros(ComplexF64, N + 1)
+    A = zeros(ComplexF64, N)
     A[1] = 1.0
-    for m in 1:N
+    for m in 1:N-1
         s = 0.0 + 0.0im
         for k in 1:m-1
             s += -(P[m+1, k+1] + X[m+1, k+1]) * (A[k] + A[k+1]) / 2

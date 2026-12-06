@@ -22,9 +22,9 @@ module SecondOrderFermionsRealtime
 include(joinpath(@__DIR__, "common.jl"))
 
 """
-    weyl_k_realtime(mdl, N, T) -> (A[1..N], h)
+    weyl_k_realtime(mdl, N, T) -> (A[1..N-1], h)
 
-费米实时 K 侧二阶（Weyl-K 隐式梯形，核 = X−P 推迟组合）。`A[m] ≈ A(t_m)`。
+费米实时 K 侧二阶（Weyl-K 隐式梯形，核 = X−P 推迟组合）。`A[m] ≈ A(t_m)`（容器 N 点 ⟹ 节点 0..N−1）。
 """
 function weyl_k_realtime(mdl, N, T)
     h = T / N
@@ -35,9 +35,9 @@ function weyl_k_realtime(mdl, N, T)
     X = branch(corr; b1=:+, b2=:-)
     Δ(j, k) = -(X[j, k] + P[j, k])              # 费米推迟组合（统一约定；≡ 旧 X−P）
     d0 = Δ(1, 1)
-    A = zeros(ComplexF64, N + 1)
+    A = zeros(ComplexF64, N)
     A[1] = 1.0
-    for m in 1:N
+    for m in 1:N-1
         s = 0.0 + 0.0im
         for k in 1:m-1
             s += Δ(m+1, k+1) * (A[k] + A[k+1]) / 2

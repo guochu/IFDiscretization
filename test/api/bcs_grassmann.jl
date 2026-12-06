@@ -21,7 +21,9 @@ println("------------------------------------")
 #   forward:     e^{-im·δt·ϵ_d}·ā_{i+1}a_i        (i = 0..N-1)
 #   backward:    e^{+im·δt·ϵ_d}·ā_i a_{i+1}       (i = 0..N-1)
 #   influence:   exp[Σ_{uv} Σ_{ij} āᵢᵘ Δᵢⱼᵘᵛ aⱼᵛ] with the unified convention
-#                (Keldysh relative signs absorbed INTO the cross blocks)
+#                (Keldysh relative signs absorbed INTO the cross blocks); the bath
+#                vertices sit on nodes 0..N-1 only (N points per branch; the final
+#                node N carries measure / hopping / final monomial but no vertex)
 #   BCS normal blocks: BOTH spin flavors use `corr.uu` (Δ_uu - Δ_vvᵀ).
 #                G_↓↓ = G_↑↑ by spin symmetry of the singlet-paired bath,
 #                whereas `corr.dd` = -Δ_uuᵀ at Δ=0 is the hole (Nambu 22)
@@ -87,7 +89,7 @@ function build_B_single(N, β, ϵ_d, t, spec, μ)
     corr = fermionic_Δt(spec, β=β, N=N, t=t, μ=μ)
     for u in (:+, :-), v in (:+, :-)
         G = Matrix(branch(corr, u, v))
-        for i in 0:N, j in 0:N
+        for i in 0:N-1, j in 0:N-1
             c = G[i + 1, j + 1]
             iszero(c) && continue
             addterm!(ā(u, i), a(v, j), c)
@@ -131,7 +133,7 @@ function build_B_bcs(N, β, ϵ_d, t, spec, Δ, μ)
         Gnn_dn = Matrix(branch(corr.uu, u, v))   # ā↓ Δ↓↓ a↓ (spin symmetry: G↓↓ = G↑↑)
         Gan_ud  = Matrix(branch(corr.ud, u, v))  # ā↑ Δ↑↓ ā↓
         Gan_du  = Matrix(branch(corr.du, u, v))  # a↓ Δ↓↑ a↑
-        for i in 0:N, j in 0:N
+        for i in 0:N-1, j in 0:N-1
             for (c, p1, p2) in ((Gnn_up[i+1, j+1], ā1(u, i), a1(v, j)),
                                 (Gnn_dn[i+1, j+1], ā2(u, i), a2(v, j)),
                                 (Gan_ud[i+1, j+1], ā1(u, i), ā2(v, j)),

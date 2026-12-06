@@ -415,24 +415,24 @@ end
 ηⱼₖ[1]+ηₖⱼ[1] 约定）。该组合是**精确恒等式**：lag τ>0 时 Δ⁺⁺ = −(1+n)R、
 Δ⁺₋ = +nR（R = Σα e^{-iωτ}∫∫cell），−(Δ⁺⁺+Δ⁺₋) = R，热因子 (1+n)−n 严格
 相消——正是 retarded 核与态无关的定义性质；等时对角 (−(1+n)tri−n·tri′) +
-(n·tri+n·tri′) = −tri 同样严格成立（三角形 t>t′ 约定）。返回 A(t_j)，j=0..N。
+(n·tri+n·tri′) = −tri 同样严格成立（三角形 t>t′ 约定）。返回 A(t_j)，j=0..N−1（容器 N 点：浴点在节点 0..N−1）。
 """
 function frozen_retarded_A(mdl, N, T)
     h = T / N
     corr = bosonic_Δt(mdl.bath.spectrum; β=mdl.β, N=N, t=T, μ=mdl.μ)
     P = branch(corr; b1=:+, b2=:+)     # Δ⁺⁺
     X = branch(corr; b1=:+, b2=:-)     # Δ⁺₋
-    A0inv = Matrix{ComplexF64}(I, N + 1, N + 1)
+    A0inv = Matrix{ComplexF64}(I, N, N)
     u = exp(-im * mdl.ϵd * h)
-    for j in 2:N+1
+    for j in 2:N
         A0inv[j, j - 1] = -u
     end
-    KR = zeros(ComplexF64, N + 1, N + 1)
-    for j in 1:N+1, k in 1:j           # 因果：只填下三角（含对角）
+    KR = zeros(ComplexF64, N, N)
+    for j in 1:N, k in 1:j             # 因果：只填下三角（含对角）
         KR[j, k] = -(P[j, k] + X[j, k])
     end
     A = inv(A0inv + KR)
-    return [A[j, 1] for j in 1:N+1], h
+    return [A[j, 1] for j in 1:N], h
 end
 
 """

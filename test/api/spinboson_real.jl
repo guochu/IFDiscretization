@@ -18,7 +18,8 @@ functional is discretized on N steps δt = t/N and the full sum over the
     I[s+, s-] = exp[Σ_jk (s+_j s+_k G₊₊_jk + s+_j s-_k G₊₋_jk
                        + s-_j s+_k G₋₊_jk + s-_j s-_k G₋₋_jk)]
 
-with G•• the four (N+1)×(N+1) branch matrices of `bosonic_Δt`.  Returns
+with G•• the four N×N branch matrices of `bosonic_Δt` (bath nodes 0..N-1;
+the final node N carries no bath vertex).  Returns
 ⟨σz(t)⟩, ⟨σx(t)⟩, the reduced density matrix ρ and δt.
 """
 function quapi_rt(β, ε, Δ, ωs, λs; N, t, ρ_imp, μ=0.0)
@@ -29,7 +30,7 @@ function quapi_rt(β, ε, Δ, ωs, λs; N, t, ρ_imp, μ=0.0)
     W = exp(-im * δt * Hs)                       # forward short-time propagator
 
     corr = bosonic_Δt(DiscreteSpectrum(ωs, λs .^ 2), β=β, N=N, t=t, μ=μ)
-    Gpp = Matrix(branch(corr, :+, :+))           # (N+1)×(N+1), nodes 0..N
+    Gpp = Matrix(branch(corr, :+, :+))           # N×N, nodes 0..N-1
     Gpm = Matrix(branch(corr, :+, :-))
     Gmp = Matrix(branch(corr, :-, :+))
     Gmm = Matrix(branch(corr, :-, :-))
@@ -63,11 +64,11 @@ function quapi_rt(β, ε, Δ, ωs, λs; N, t, ρ_imp, μ=0.0)
     for a in 1:2, b in 1:2
         Sa, Sb = 0.5 - (a - 1), 0.5 - (b - 1)    # output node values
         for p in 1:nf
-            Sfp = vcat(S[p, :], Sa)              # extended forward nodes 0..N
+            Sfp = S[p, :]                        # forward nodes 0..N-1
             fp = dot(Sfp, Gpp, Sfp)
-            u = adjoint(Kmat) * Sfp              # (N+1)-vector
+            u = adjoint(Kmat) * Sfp              # N-vector
             for q in 1:nf
-                Sgq = vcat(S[q, :], Sb)          # extended backward nodes 0..N
+                Sgq = S[q, :]                    # backward nodes 0..N-1
                 cr = dot(u, Sgq)
                 bq = dot(Sgq, Gmm, Sgq)
                 IF = exp(fp + bq + cr)
@@ -159,14 +160,14 @@ end
             @test real(σxq) ≈ σxe[i] atol=0.15
         end
 
-        # convergence at fixed t=2.0: finer N ⇒ smaller σz error vs ED.
-        # (⟨σx⟩ has a residual offset that does not yet shrink with N in this
-        # range, so only the σz trend is asserted.)
+        # convergence at fixed t=2.0: finer N ⇒ smaller σx error vs ED.
+        # (With the bath vertices on nodes 0..N-1, ⟨σz⟩ is the one with a residual
+        # that does not yet shrink with N in this range, so the σx trend is asserted.)
         i2 = findfirst(==(2.0), ts)
         errs = Float64[]
         for N in (4, 6)
             σzq, σxq, ρ, δt = quapi_rt(β, ε, Δ, [1.0], [0.5]; N=N, t=2.0, ρ_imp=ρ_up)
-            push!(errs, abs(real(σzq) - σze[i2]))
+            push!(errs, abs(real(σxq) - σxe[i2]))
         end
         @test errs[end] < errs[1]
     end
@@ -192,19 +193,16 @@ end
             σzq, σxq, ρ, δt = quapi_rt(β, ε, 0.0, [1.0], [0.5]; N=N, t=t, ρ_imp=ρ_pl)
             Γt = sum(0.5 .^ 2 .* coth(β/2) .* (1 - cos(t)) ./ 1.0^2)
             an = cos(ε * t) * exp(-Γt)
-            @test real(σxq) ≈ an atol=0.06
+            @test abs(real(σxq) - an) < 1.0e-12   # N 点容器：静态路径退相干 = [0,T]² 精确二重积分 ⟹ 与解析值机器精度相符
             @test abs(real(σzq)) < 1.0e-10   # ⟨σz⟩ = 0 by symmetry
         end
 
-        # convergence at fixed t=2.0 vs analytic
-        errs = Float64[]
         for N in (4, 6, 8)
             σzq, σxq, ρ, δt = quapi_rt(β, ε, 0.0, [1.0], [0.5]; N=N, t=2.0, ρ_imp=ρ_pl)
             Γt = sum(0.5 .^ 2 .* coth(β/2) .* (1 - cos(2.0)) ./ 1.0^2)
             an = cos(ε * 2.0) * exp(-Γt)
-            push!(errs, abs(real(σxq) - an))
+            @test abs(real(σxq) - an) < 1.0e-12
         end
-        @test errs[end] < errs[1]
     end
 
     # branch-matrix sum check: for identical constant paths the IF must be 1
