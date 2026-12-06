@@ -9,10 +9,12 @@ Incrementally grown, translationally invariant imaginary-time hybridization
 function of a `Vacuum` (zero-temperature) bath.
 
 The Toeplitz vectors `ηⱼₖ`/`ηₖⱼ` are extended one node at a time by
-`compute_next!` until the newest element falls below `atol` (or a maximum
-iteration count is reached); `compute!` drives the growth and `current_size`
-/`current_temperature` report the current number of nodes and the covered
-imaginary time.
+`compute_next!` until the amplitude of the newest node (max abs over all
+grown vectors) falls below `rtol*δτ^2` — a threshold on the continuous
+hybridization function, so the truncation point is independent of the step
+size — or a maximum iteration count is reached; `compute!` drives the growth
+and `current_size`/`current_temperature` report the current number of nodes
+and the covered imaginary time.
 
 The two Toeplitz vectors are stored as a `CorrelationMatrix{Float64}` (field
 `data`); `ηⱼₖ`/`ηₖⱼ` are aliases of its two halves (the QuAPI field names).
@@ -47,7 +49,7 @@ Covered imaginary-time window, `current_size(x) * x.δτ`.
 """
 current_temperature(x::InfiniteImagCorrelationCache) = current_size(x) * x.δτ
 _step(x::InfiniteImagCorrelationCache) = x.δτ
-_tail(x::InfiniteImagCorrelationCache) = max(abs(x.data.ηⱼₖ[end]), abs(x.data.ηₖⱼ[end]))
+_tail(x::InfiniteImagCorrelationCache) = _amp(x, current_size(x))
 
 InfiniteImagCorrelationCache(bath::Vacuum, δτ::Real) =
     InfiniteImagCorrelationCache(CorrelationMatrix(Float64[], Float64[]), bath, convert(Float64, δτ))
@@ -63,8 +65,11 @@ Incrementally grown, translationally invariant real-time hybridization
 function on the closed Keldysh contour.
 
 The Toeplitz vectors are extended one node at a time by `compute_next!` until
-the newest element falls below `atol` (or a maximum iteration count is
-reached); `compute!` drives the growth and `current_size`/`current_time`
+every lag of the most recent half window has an amplitude (max abs over all
+grown vectors) below `rtol*δt^2` — a threshold on the continuous hybridization
+function, so the truncation point is independent of the step size — after
+which the cache is trimmed back to that half window (or a maximum iteration
+count is reached); `compute!` drives the growth and `current_size`/`current_time`
 report the current number of nodes and the covered real time.
 `branch(x; b1, b2)` with `b1, b2 ∈ (:+, :-)` returns the corresponding Keldysh
 sub-block as a `CorrelationMatrix`.
@@ -103,8 +108,7 @@ Covered real-time window, `current_size(x) * x.δt`.
 """
 current_time(x::InfiniteRealCorrelationCache) = current_size(x) * x.δt
 _step(x::InfiniteRealCorrelationCache) = x.δt
-_tail(x::InfiniteRealCorrelationCache) =
-    max(abs(x.G₊₊.ηⱼₖ[end]), abs(x.G₊₊.ηₖⱼ[end]), abs(x.G₋₋.ηⱼₖ[end]), abs(x.G₋₋.ηₖⱼ[end]))
+_tail(x::InfiniteRealCorrelationCache) = _amp(x, current_size(x))
 
 InfiniteRealCorrelationCache(bath::AbstractNormalBath, δt::Real) =
     InfiniteRealCorrelationCache(CorrelationMatrix(ComplexF64[], ComplexF64[]),
@@ -176,24 +180,12 @@ end
 current_size(x::InfiniteBCSImagCorrelationCache) = length(x.data[1].data.ηⱼₖ)
 current_temperature(x::InfiniteBCSImagCorrelationCache) = current_size(x) * x.δτ
 _step(x::InfiniteBCSImagCorrelationCache) = x.δτ
-function _tail(x::InfiniteBCSImagCorrelationCache)       # 实数累加器：复 Δ 时向量是 ComplexF64
-    m = 0.0
-    for c in x.data
-        m = max(m, abs(c.data.ηⱼₖ[end]), abs(c.data.ηₖⱼ[end]))
-    end
-    return m
-end
+_tail(x::InfiniteBCSImagCorrelationCache) = _amp(x, current_size(x))
 
 current_size(x::InfiniteBCSRealCorrelationCache) = length(x.data[1].G₊₋.ηⱼₖ)
 current_time(x::InfiniteBCSRealCorrelationCache) = current_size(x) * x.δt
 _step(x::InfiniteBCSRealCorrelationCache) = x.δt
-function _tail(x::InfiniteBCSRealCorrelationCache)
-    m = 0.0
-    for c in x.data
-        m = max(m, abs(c.G₊₋.ηⱼₖ[end]), abs(c.G₊₋.ηₖⱼ[end]), abs(c.G₋₊.ηⱼₖ[end]), abs(c.G₋₊.ηₖⱼ[end]))
-    end
-    return m
-end
+_tail(x::InfiniteBCSRealCorrelationCache) = _amp(x, current_size(x))
 
 "标准 BCS 容器（副本）：四个折叠谱容器按有限核同一规则组合（`_bcs_corr` 原样）"
 BCSCorrelationFunction(x::Union{InfiniteBCSImagCorrelationCache, InfiniteBCSRealCorrelationCache}) =
@@ -209,50 +201,126 @@ function _maxiter(maxwindow::Real, δ::Real)
     return maxiter
 end
 
-# 逐 lag 增长到最新元素 ≤ atol 或窗口用尽（达到窗口仍未衰减则告警）；返回节点数。已衰减的 cache 不动（可续长）
-function _grow!(x, atol::Real, maxwindow::Real, windowname)
-    maxiter = _maxiter(maxwindow, _step(x))
-    atol = convert(Float64, atol)
-    while current_size(x) <= maxiter
-        (current_size(x) > 1 && _tail(x) <= atol) && break
-        compute_next!(x)
+# 缺省阈 = 旧 atol = 1e-6 在 δ = 0.1 的等效值（阈值 rtol·δ² 是连续 hybridization function 的幅度阈）
+const _DEFAULT_RTOL = 1.0e-4
+
+"第 n 个节点（向量下标 n ↔ lag n−1）在全部已增长向量上的最大模"
+_amp(x::InfiniteImagCorrelationCache, n::Int) = max(abs(x.data.ηⱼₖ[n]), abs(x.data.ηₖⱼ[n]))
+_amp(x::InfiniteRealCorrelationCache, n::Int) =
+    max(abs(x.G₊₊.ηⱼₖ[n]), abs(x.G₊₊.ηₖⱼ[n]), abs(x.G₋₋.ηⱼₖ[n]), abs(x.G₋₋.ηₖⱼ[n]))
+function _amp(x::InfiniteBCSImagCorrelationCache, n::Int)   # 实数累加器：复 Δ 时向量是 ComplexF64
+    m = 0.0
+    for c in x.data
+        m = max(m, abs(c.data.ηⱼₖ[n]), abs(c.data.ηₖⱼ[n]))
     end
-    (current_size(x) > maxiter) &&
-        @warn "correlation can not decay to less than atol=$atol for $windowname=$maxwindow, error=$(_tail(x))"
+    return m
+end
+function _amp(x::InfiniteBCSRealCorrelationCache, n::Int)
+    m = 0.0
+    for c in x.data
+        m = max(m, abs(c.G₊₋.ηⱼₖ[n]), abs(c.G₊₋.ηₖⱼ[n]), abs(c.G₋₊.ηⱼₖ[n]), abs(c.G₋₊.ηₖⱼ[n]))
+    end
+    return m
+end
+
+"回裁到前 n 个节点（lag 0…n−1）"
+_trim!(x::InfiniteImagCorrelationCache, n::Int) = (resize!(x.data.ηⱼₖ, n); resize!(x.data.ηₖⱼ, n))
+function _trim!(x::InfiniteRealCorrelationCache, n::Int)
+    for v in (x.G₊₊.ηⱼₖ, x.G₊₊.ηₖⱼ, x.G₋₋.ηⱼₖ, x.G₋₋.ηₖⱼ)
+        resize!(v, n)
+    end
+end
+function _trim!(x::InfiniteBCSImagCorrelationCache, n::Int)
+    for c in x.data
+        resize!(c.data.ηⱼₖ, n)
+        resize!(c.data.ηₖⱼ, n)
+    end
+end
+function _trim!(x::InfiniteBCSRealCorrelationCache, n::Int)
+    for c in x.data
+        for v in (c.G₊₋.ηⱼₖ, c.G₊₋.ηₖⱼ, c.G₋₊.ηⱼₖ, c.G₋₊.ηₖⱼ)
+            resize!(v, n)
+        end
+    end
+end
+
+"最后一个仍 > thr 的 lag；没有则 0"
+function _lastabove(x, thr::Float64)
+    n = current_size(x)                       # 向量下标 n ↔ lag n−1
+    while n >= 2 && _amp(x, n) <= thr
+        n -= 1
+    end
+    return n - 1
+end
+
+_isreal(x) = x isa Union{InfiniteRealCorrelationCache,InfiniteBCSRealCorrelationCache}
+
+# 逐 lag 增长到衰减判据命中或窗口用尽（达到窗口仍未衰减则告警）；返回节点数。已衰减的 cache 不动（可续长）。
+# 阈值 thr = rtol·δ²：核元素 ∝ δ²，rtol 是连续 hybridization function 的幅度阈，截断时刻不随步长漂。
+# 虚轴：最新节点幅值 ≤ thr 即停（零温虚时核是正权重指数叠加，单调）。
+# 实轴：最后一个 > thr 的 lag（恒保留 lag 1）之后，还需最近同样长的半窗全部 ≤ thr 才停，停后回裁到半窗
+# （单 lag 规则会停在振荡包络的近零点上）。
+function _grow!(x, rtol::Real, maxwindow::Real, windowname)
+    maxiter = _maxiter(maxwindow, _step(x))
+    thr = convert(Float64, rtol) * _step(x)^2
+    realaxis = _isreal(x)
+    last = realaxis ? max(_lastabove(x, thr), 1) : 0
+    while current_size(x) <= maxiter
+        K = current_size(x) - 1                            # 最新 lag
+        if realaxis ? (K >= 2 && last <= K ÷ 2) : (K >= 1 && _tail(x) <= thr)
+            realaxis && _trim!(x, K ÷ 2 + 1)               # 裁掉已验证 ≤ thr 的后半窗
+            return current_size(x)
+        end
+        compute_next!(x)
+        K′ = current_size(x) - 1
+        (realaxis && K′ >= 1 && _amp(x, current_size(x)) > thr) && (last = K′)
+    end
+    msg = "correlation can not decay to less than rtol=$rtol for $windowname=$maxwindow, error=$(_tail(x))"
+    realaxis && (msg *= ", lastabovelag=$last")
+    @warn msg
     return current_size(x)
 end
 
 """
-    compute!(x::InfiniteImagCorrelationCache; atol::Real=1.0e-6, β::Real=200)
-    compute!(x::InfiniteBCSImagCorrelationCache; atol::Real=1.0e-6, β::Real=200)
+    compute!(x::InfiniteImagCorrelationCache; rtol::Real=1.0e-4, β::Real=200)
+    compute!(x::InfiniteBCSImagCorrelationCache; rtol::Real=1.0e-4, β::Real=200)
 
-Grow the Toeplitz vectors by repeated `compute_next!` until the newest
-element falls below `atol` or the window `β` is exhausted.  Returns the
-number of nodes.
+Grow the Toeplitz vectors by repeated `compute_next!` until the amplitude of
+the newest node falls below `rtol*x.δτ^2` — `rtol` bounds the continuous
+hybridization function, so the truncation point is independent of the step
+size — or the window `β` is exhausted.  Returns the number of nodes.  An
+already grown cache that meets the criterion is not touched (call again with
+a smaller `rtol` to extend it).
 
 The window cap is `maxiter = round(Int, β/x.δτ)` (at most `maxiter + 1`
-nodes).  Guards (QuAPI has none — it returns a 1-node cache and warns):
-`x.δτ > 0`, `β > 0` and `β/x.δτ ≥ 0.5` are required, otherwise an
-`ArgumentError` is thrown.
+nodes); if the criterion is not met within it, all nodes are kept and a
+warning is emitted (`rtol = 0` always grows to the cap).  Guards (QuAPI has
+none — it returns a 1-node cache and warns): `x.δτ > 0`, `β > 0` and
+`β/x.δτ ≥ 0.5` are required, otherwise an `ArgumentError` is thrown.
 """
-compute!(x::InfiniteImagCorrelationCache; atol::Real=1.0e-6, β::Real=200) = _grow!(x, atol, β, :β)
+compute!(x::InfiniteImagCorrelationCache; rtol::Real=_DEFAULT_RTOL, β::Real=200) = _grow!(x, rtol, β, :β)
 
 """
-    compute!(x::InfiniteRealCorrelationCache; atol::Real=1.0e-6, t::Real=200)
-    compute!(x::InfiniteBCSRealCorrelationCache; atol::Real=1.0e-6, t::Real=200)
+    compute!(x::InfiniteRealCorrelationCache; rtol::Real=1.0e-4, t::Real=200)
+    compute!(x::InfiniteBCSRealCorrelationCache; rtol::Real=1.0e-4, t::Real=200)
 
-Grow the Toeplitz vectors by repeated `compute_next!` until the newest
-element falls below `atol` or the window `t` is exhausted.  Returns the
-number of nodes.
+Grow the Toeplitz vectors by repeated `compute_next!` until every lag of the
+most recent half window has an amplitude below `rtol*x.δt^2` — `rtol` bounds
+the continuous hybridization function, so the truncation point is independent
+of the step size — at which point the cache is trimmed back to that half
+window (the last lag kept is still above the threshold; the single-lag rule
+would stop at near-zeros of an oscillating envelope).  Returns the number of
+nodes.
 
 The window cap is `maxiter = round(Int, t/x.δt)` (at most `maxiter + 1`
-nodes).  Guards (QuAPI has none — it returns a 1-node cache and warns):
-`x.δt > 0`, `t > 0` and `t/x.δt ≥ 0.5` are required, otherwise an
-`ArgumentError` is thrown.
+nodes); if the criterion is not met within it, all nodes are kept and a
+warning is emitted (`rtol = 0` always grows to the cap).  Guards (QuAPI has
+none — it returns a 1-node cache and warns): `x.δt > 0`, `t > 0` and
+`t/x.δt ≥ 0.5` are required, otherwise an `ArgumentError` is thrown.
 """
-compute!(x::InfiniteRealCorrelationCache; atol::Real=1.0e-6, t::Real=200) = _grow!(x, atol, t, :t)
-compute!(x::InfiniteBCSImagCorrelationCache; atol::Real=1.0e-6, β::Real=200) = _grow!(x, atol, β, :β)
-compute!(x::InfiniteBCSRealCorrelationCache; atol::Real=1.0e-6, t::Real=200) = _grow!(x, atol, t, :t)
+compute!(x::InfiniteRealCorrelationCache; rtol::Real=_DEFAULT_RTOL, t::Real=200) = _grow!(x, rtol, t, :t)
+compute!(x::InfiniteBCSImagCorrelationCache; rtol::Real=_DEFAULT_RTOL, β::Real=200) = _grow!(x, rtol, β, :β)
+compute!(x::InfiniteBCSRealCorrelationCache; rtol::Real=_DEFAULT_RTOL, t::Real=200) = _grow!(x, rtol, t, :t)
 
 """
     compute_next!(x::InfiniteImagCorrelationCache)

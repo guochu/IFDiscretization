@@ -145,9 +145,9 @@ end
 # 无穷温窗（infinite_Δt；src/infinitetime/，2026-12-05 自 QuAPI 移植）。
 # 前四个 testset 照 QuAPI/test/api/realtime.jl 的同名 testset 原样，只改容器写法（QuAPI. 限定名 → IFD.；
 # 四块构造 → 转换构造器 RealCorrelationFunction(x)，统计参数由浴推断）。实轴核（分立模 / 有限温连续谱）
-# 在缺省窗口内到不了 atol ⟹ 调用必告警，包一层 @test_warn "can not decay"。其后是移植的钉
+# 在缺省窗口内到不了 rtol·δt² ⟹ 调用必告警，包一层 @test_warn "can not decay"。其后是移植的钉
 # （plan/infinitetime-port-plan.md §5.3 N2 / N3 / N9 / N10）。
-# 帽绑定（atol = 0 ⟹ 判据恒不可达）的调用用 @test_logs：既压掉输出又钉住告警。
+# 帽绑定（rtol = 0 ⟹ 判据恒不可达）的调用用 @test_logs：既压掉输出又钉住告警。
 # 逐位前缀比较的 n 取 2 的幂：有限参照的 δt = t/N 与格点 δt 逐位相同（一般 N 可差 1 ulp）。
 # ---------------------------------------------------------------------------
 
@@ -177,7 +177,7 @@ end
 	δt = 0.25
 	for f in (semicircular(),)
 		bath = fermionicbath(f, β=β, μ=0)
-		x = @test_warn "can not decay" infinite_Δt(bath, δt=δt, atol=1.0e-12, t=50)
+		x = @test_warn "can not decay" infinite_Δt(bath, δt=δt, rtol=1.0e-12, t=50)
 		N = IFD.current_size(x) - 1
 		dt = fermionic_Δt(f, β=β, N=N, t=N*δt, μ=0)
 		# primary Toeplitz vectors ≡ G₊₊
@@ -200,7 +200,7 @@ end
 	δt = 0.25
 	for f in (Leggett(),)
 		bath = bosonicbath(f, β=β, μ=0)
-		x = @test_warn "can not decay" infinite_Δt(bath, δt=δt, atol=1.0e-12, t=50)
+		x = @test_warn "can not decay" infinite_Δt(bath, δt=δt, rtol=1.0e-12, t=50)
 		N = IFD.current_size(x) - 1
 		dt = bosonic_Δt(f, β=β, N=N, t=N*δt, μ=0)
 		@test x.ηⱼₖ ≈ branch(dt, :+, :+).ηⱼₖ atol=1.0e-12
@@ -255,7 +255,7 @@ end
 						("费米 连续零温 μ=-0.3", FermionicVacuum(semicircular(); μ=-0.3)),
 						("玻色 Leggett β=2 μ=0", bosonicbath(Leggett(); β=2.0, μ=0.0)),
 						("玻色 Leggett 零温 μ=-0.3", BosonicVacuum(Leggett(); μ=-0.3)))
-		x = @test_logs (:warn, r"can not decay.*t=") infinite_Δt(bath; δt=δt, atol=0.0, t=(n - 1) * δt)
+		x = @test_logs (:warn, r"can not decay.*t=") infinite_Δt(bath; δt=δt, rtol=0.0, t=(n - 1) * δt)
 		inf = RealCorrelationFunction(x)
 		fin = Δt(bath; N=n, t=n * δt)
 		@test IFD.current_size(x) == n
@@ -264,11 +264,11 @@ end
 		@test inf isa RealCorrelationFunction{particletype(typeof(bath))}
 	end
 	# 玻色：次对由主对共轭给出；x.ηⱼₖ / x.ηₖⱼ 是 G₊₊ 两半的别名
-	xb = @test_logs (:warn, r"can not decay") infinite_Δt(bosonicbath(Leggett(); β=2.0, μ=0.0); δt=0.1, atol=0.0, t=0.7)
+	xb = @test_logs (:warn, r"can not decay") infinite_Δt(bosonicbath(Leggett(); β=2.0, μ=0.0); δt=0.1, rtol=0.0, t=0.7)
 	@test xb.G₋₋.ηⱼₖ == conj.(xb.G₊₊.ηₖⱼ) && xb.G₋₋.ηₖⱼ == conj.(xb.G₊₊.ηⱼₖ)
 	@test xb.ηⱼₖ === xb.G₊₊.ηⱼₖ && xb.ηₖⱼ === xb.G₊₊.ηₖⱼ
 	# 费米：实轴四向量各自独立求积（实谱上与共轭推导逐位相同）
-	xf = @test_logs (:warn, r"can not decay") infinite_Δt(fermionicbath(spectrum(J2; lb=-1.0, ub=1.0); β=1.0, μ=0.0); δt=0.25, atol=0.0, t=1.25)
+	xf = @test_logs (:warn, r"can not decay") infinite_Δt(fermionicbath(spectrum(J2; lb=-1.0, ub=1.0); β=1.0, μ=0.0); δt=0.25, rtol=0.0, t=1.25)
 	@test xf.G₋₋.ηⱼₖ == conj.(xf.G₊₊.ηₖⱼ) && xf.G₋₋.ηₖⱼ == conj.(xf.G₊₊.ηⱼₖ)
 end
 
@@ -284,7 +284,7 @@ end
 							(:-, :-) => CorrelationMatrix(conj.(x.ηₖⱼ), conj.(x.ηⱼₖ)))
 	for (tag, spec, β, μ, gap) in (("复谱", fc, 2.0, 0.3, 1.0e-3), ("实谱", semicircular(), 2.0, 0.3, 0.0))
 		bath = Bath(Fermion, spec; β=β, μ=μ)
-		x = @test_logs (:warn, r"can not decay") infinite_Δt(bath; δt=δt, atol=0.0, t=(n - 1) * δt)
+		x = @test_logs (:warn, r"can not decay") infinite_Δt(bath; δt=δt, rtol=0.0, t=(n - 1) * δt)
 		inf = RealCorrelationFunction(x)
 		fin = fermionic_Δt(spec; β=β, N=n, t=n * δt, μ=μ)
 		@test all(_inft_pfx(branch(inf, b1, b2), branch(fin, b1, b2), n) for b1 in (:+, :-), b2 in (:+, :-))
@@ -302,7 +302,7 @@ end
 
 @testset "无穷温窗：branch 副本与转换构造器（N9）" begin
 	bath = discretefermionicvacuum([1.0], [0.5]; μ=0.0)
-	x = @test_logs (:warn, r"can not decay") infinite_Δt(bath; δt=0.1, atol=0.0, t=2.0)
+	x = @test_logs (:warn, r"can not decay") infinite_Δt(bath; δt=0.1, rtol=0.0, t=2.0)
 	@test IFD.current_size(x) == 21 && IFD.current_time(x) == 21 * 0.1     # 帽 = t/δt + 1 个 lag
 	inf = RealCorrelationFunction(x)
 	for b1 in (:+, :-), b2 in (:+, :-)
@@ -319,8 +319,8 @@ end
 	@test x.ηⱼₖ === x.G₊₊.ηⱼₖ && x.ηₖⱼ === x.G₊₊.ηₖⱼ              # QuAPI 同名字段 = (+,+) 块两半的别名
 	# 转换构造器的统计随浴
 	xi = @test_nowarn infinite_Δτ(bath; δτ=0.2)
-	yi = @test_logs (:warn, r"can not decay") infinite_Δτ(BosonicVacuum(Leggett()); δτ=0.1, atol=0.0, β=0.5)
-	yb = @test_logs (:warn, r"can not decay") infinite_Δt(bosonicbath(Leggett(); β=2.0); δt=0.25, atol=0.0, t=1.25)
+	yi = @test_logs (:warn, r"can not decay") infinite_Δτ(BosonicVacuum(Leggett()); δτ=0.1, rtol=0.0, β=0.5)
+	yb = @test_logs (:warn, r"can not decay") infinite_Δt(bosonicbath(Leggett(); β=2.0); δt=0.25, rtol=0.0, t=1.25)
 	@test particletype(typeof(ImagCorrelationFunction(xi))) == Fermion
 	@test particletype(typeof(inf)) == Fermion
 	@test particletype(typeof(ImagCorrelationFunction(yi))) == Boson
@@ -331,13 +331,13 @@ end
 @testset "无穷温窗：InfiniteTEMPO 实轴消费面（N10）" begin
 	# InfiniteTEMPO/src/correlations.jl 对后端的实轴用法（QuAPI → 本包）：四块位置参数构造
 	# RealCorrelationFunction{P}(branch(x, :+, :+), …) 通过统一约定校验且四块原样透传（InfiniteTEMPO 注释
-	# 「cache 的 branch 已带 Keldysh 跨支负号，不能再取负」的前提）；关键字 atol / t 透传
+	# 「cache 的 branch 已带 Keldysh 跨支负号，不能再取负」的前提）；关键字 rtol / t 透传
 	n, δt = 7, 0.2
 	for (tag, bath) in (("Leggett β=2", bosonicbath(Leggett(); β=2.0, μ=0.0)),
 						("Ohmic 型 β=0.5", bosonicbath(spectrum(ω -> 0.2 * ω * exp(-(ω / 2)^2); lb=0.0, ub=4.0); β=0.5)),
 						("Leggett 真空 μ=-0.3", BosonicVacuum(Leggett(); μ=-0.3)),
 						("离散真空", discretebosonicvacuum([1.0], [0.5])))
-		x = @test_logs (:warn, r"can not decay") infinite_Δt(bath; δt=δt, atol=0.0, t=(n - 1) * δt)
+		x = @test_logs (:warn, r"can not decay") infinite_Δt(bath; δt=δt, rtol=0.0, t=(n - 1) * δt)
 		bl = Dict((b1, b2) => branch(x, b1, b2) for b1 in (:+, :-), b2 in (:+, :-))
 		rc = RealCorrelationFunction{Boson}(bl[(:+, :+)], bl[(:+, :-)], bl[(:-, :+)], bl[(:-, :-)])
 		@test all(branch(rc, b1, b2) == bl[(b1, b2)] for b1 in (:+, :-), b2 in (:+, :-))
@@ -345,12 +345,38 @@ end
 		@test all(branch(conv, b1, b2) == bl[(b1, b2)] for b1 in (:+, :-), b2 in (:+, :-))
 		@test rc == conv
 	end
-	# 关键字透传：只给 atol 的常用形，与给 atol + t 的一致
+	# 关键字透传：只给 rtol 的常用形，与给 rtol + t 的一致
 	bb = bosonicbath(spectrum(ω -> 0.2 * ω * exp(-(ω / 2)^2); lb=0.0, ub=4.0); β=1.0)
-	x = @test_logs (:warn, r"can not decay") infinite_Δt(bb; δt=0.1, atol=1.0e-8)
+	x = @test_logs (:warn, r"can not decay") infinite_Δt(bb; δt=0.1, rtol=1.0e-8)
 	@test IFD.current_size(x) == 2001
-	x = @test_logs (:warn, r"can not decay") infinite_Δt(bb; δt=0.1, atol=1.0e-8, t=200)
+	x = @test_logs (:warn, r"can not decay") infinite_Δt(bb; δt=0.1, rtol=1.0e-8, t=200)
 	@test IFD.current_size(x) == 2001
-	x = @test_logs (:warn, r"can not decay") infinite_Δt(bb; δt=0.1, atol=0.0, t=1.0)
+	x = @test_logs (:warn, r"can not decay") infinite_Δt(bb; δt=0.1, rtol=0.0, t=1.0)
 	@test IFD.current_size(x) == 11
+end
+
+@testset "无穷温窗实轴：后半窗持续 + 回裁（振荡近零点不误判）" begin
+	# 谱离零有隙 ⟹ 包络可衰减；频带 [1,3] ⟹ 包络有振荡近零点（单 lag 规则会误判）
+	J(ω) = 0.2 * sqrt(max(1 - (ω - 2)^2, 0.0)) / π
+	bath = bosonicbath(spectrum(J; lb=1.0, ub=3.0); β=1.0, μ=0.0)
+	rtol = 1.0e-2
+	amp(c, k) = max(abs(c.G₊₊.ηⱼₖ[k+1]), abs(c.G₊₊.ηₖⱼ[k+1]), abs(c.G₋₋.ηⱼₖ[k+1]), abs(c.G₋₋.ηₖⱼ[k+1]))
+	tK = Float64[]
+	for (δt, nodes, K1) in zip((0.2, 0.1, 0.05), (31, 62, 123), (18, 35, 70))
+		x = @test_nowarn infinite_Δt(bath; δt=δt, rtol=rtol, t=20.0)       # 判据命中，无帽告警
+		n = IFD.current_size(x); m = n - 1; thr = rtol * δt^2              # m = 最后一个保留的 lag
+		@test n == nodes
+		full = @test_logs (:warn, r"can not decay") infinite_Δt(bath; δt=δt, rtol=0.0, t=(2m) * δt)   # 同一序列长到 lag 2m
+		@test _inft_pfx(branch(x, :+, :+), branch(full, :+, :+), n)         # 回裁不动保留部分（逐位）
+		@test amp(x, m) > thr && all(amp(full, k) <= thr for k in (m+1):2m) # 末保留 lag 仍超标；其后直到 2m 全 ≤ 阈值
+		@test findfirst(k -> amp(full, k) <= thr, 1:2m) == K1               # 单 lag 规则会停在更早的近零点
+		push!(tK, m * δt)
+	end
+	# 实测 31 / 62 / 123 节点 ⟹ t_K = 6.0 / 6.1 / 6.1；单 lag 首达 lag = 18 / 35 / 70，其后还有 10 / 20 / 39 个 lag 超标
+	@test maximum(abs, tK .- tK[end]) <= 0.2
+	# 续长：同一 rtol 幂等（重算被裁的半窗后停回原处）；更小 rtol 继续增长
+	x = @test_nowarn infinite_Δt(bath; δt=0.1, rtol=rtol, t=20.0)
+	n = IFD.current_size(x)
+	@test @test_nowarn(IFD.compute!(x; rtol=rtol, t=20.0)) == n
+	@test IFD.compute!(x; rtol=1.0e-3, t=100.0) > n
 end

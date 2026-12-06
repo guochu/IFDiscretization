@@ -25,15 +25,17 @@ bF = fermionicbath(semicircular(), β = 2.0, μ = 0.3)
 ### 无穷温窗（无限链）
 
 `infinite_Δτ` / `infinite_Δt` 是统一入口之外的另一族入口：β → ∞ 虚轴 / t → ∞
-实轴的平移不变冻结核（`src/infinitetime/`），Toeplitz 向量逐 lag 增长到最新
-元素 ≤ `atol`，或撞上窗口帽 `β` / `t`（撞帽则告警并截在帽上）。
+实轴的平移不变冻结核（`src/infinitetime/`），Toeplitz 向量逐 lag 增长到衰减判据
+命中——阈值 `rtol·δ²`（连续 hybridization function 的幅度阈，截断时刻与步长无关；
+虚轴最新元素 ≤ 阈值即停，实轴最近半个窗全部达标后回裁到半窗），或撞上窗口帽
+`β` / `t`（撞帽则告警并截在帽上）。
 
 ```julia
 using IFDiscretization, ImpurityModelBase
 
 vac = BosonicVacuum(Leggett())                    # 零温浴
-x = infinite_Δτ(vac; δτ = 0.1)                    # 逐 lag 增长到衰减（atol = 1e-6；窗口帽 β = 200）
-IFDiscretization.compute!(x; atol = 1e-8)        # cache 可续长（compute! 不导出）
+x = infinite_Δτ(vac; δτ = 0.1)                    # 逐 lag 增长到衰减（rtol = 1e-4，阈值 = 1e-4·δτ²；窗口帽 β = 200）
+IFDiscretization.compute!(x; rtol = 1e-6)        # cache 可续长（compute! 不导出）
 corr = ImagCorrelationFunction(x)                 # → 标准容器（副本）；统计取自浴
 
 bath = fermionicbath(semicircular(); β = 1.0, μ = 0.0)
@@ -181,7 +183,7 @@ test/exact/      实轴严格核金标准：fermionic_realtime.jl（费米 FormB
                  分派 testset 钉住
 ```
 
-全量：`julia --project=. test/runtests.jl`（当前 14532 绿，单线程约 16 分钟——无穷温窗
+全量：`julia --project=. test/runtests.jl`（当前 14565 绿，单线程约 16 分钟——无穷温窗
 的移植测试占其中约 7 分钟，QuAPI 原参数的 `infinite fermionic Δt`（窗口 t = 100 ⟹ 1001 lag）
 一个就 3 分钟；勿加 `-t`、`BLAS.set_num_threads(1)`、勿与其它 julia 进程并行）。
 

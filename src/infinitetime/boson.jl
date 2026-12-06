@@ -40,17 +40,17 @@ function compute_next!(x::InfiniteRealCorrelationCache{<:AbstractBosonicNormalBa
 end
 
 """
-    infinite_Δτ(bath::FermionicVacuum; δτ::Real, atol::Real=1.0e-6, β::Real=200) -> InfiniteImagCorrelationCache
-    infinite_Δτ(bath::BosonicVacuum; δτ::Real, atol::Real=1.0e-6, β::Real=200) -> InfiniteImagCorrelationCache
-    infinite_Δτ(bath::BCSVacuum; δτ::Real, atol::Real=1.0e-6, β::Real=200) -> InfiniteBCSImagCorrelationCache
+    infinite_Δτ(bath::FermionicVacuum; δτ::Real, rtol::Real=1.0e-4, β::Real=200) -> InfiniteImagCorrelationCache
+    infinite_Δτ(bath::BosonicVacuum; δτ::Real, rtol::Real=1.0e-4, β::Real=200) -> InfiniteImagCorrelationCache
+    infinite_Δτ(bath::BCSVacuum; δτ::Real, rtol::Real=1.0e-4, β::Real=200) -> InfiniteBCSImagCorrelationCache
 
 Translationally invariant zero-temperature (β → ∞) imaginary-time
 hybridization function of a `Vacuum` bath, discretized on a grid of step `δτ`.
 
 The Toeplitz vectors are grown node by node until the newest element drops
-below `atol`; `β` only sets the maximum imaginary-time window
+below `rtol*δτ^2`; `β` only sets the maximum imaginary-time window
 (`maxiter = round(Int, β/δτ)`) and a warning is emitted if the correlation
-does not decay to `atol` within it.
+does not decay to the threshold within it.
 
 Returns an `InfiniteImagCorrelationCache` (an `InfiniteBCSImagCorrelationCache`
 for a BCS bath), whose `ηⱼₖ`/`ηₖⱼ` vectors (of equal length) can be wrapped into a
@@ -63,7 +63,10 @@ Arguments:
   formula does not decay beyond τ = β, so there is no infinite-window kernel
   to grow);
 - `δτ`:  the imaginary-time step size;
-- `atol`:  absolute tolerance for the newest `η` element (default 1.0e-6);
+- `rtol`:  amplitude threshold for the continuous hybridization function —
+  growth stops once the newest `η` element falls below `rtol*δτ^2`
+  (default 1.0e-4, i.e. the old absolute 1.0e-6 at `δτ = 0.1`); the
+  truncation point is therefore independent of the step size;
 - `β`:  maximum imaginary-time window for the growth (default 200).
 
 Guards: `δτ > 0`, `β > 0` and `β/δτ ≥ 0.5`, otherwise an `ArgumentError`.
@@ -75,17 +78,20 @@ function infinite_Δτ(bath::BosonicVacuum; δτ::Real, kwargs...)
 end
 
 """
-    infinite_Δt(bath::AbstractFermionicNormalBath; δt::Real, atol::Real=1.0e-6, t::Real=200) -> InfiniteRealCorrelationCache
-    infinite_Δt(bath::AbstractBosonicNormalBath; δt::Real, atol::Real=1.0e-6, t::Real=200) -> InfiniteRealCorrelationCache
-    infinite_Δt(bath::AbstractBCSBath; δt::Real, atol::Real=1.0e-6, t::Real=200) -> InfiniteBCSRealCorrelationCache
+    infinite_Δt(bath::AbstractFermionicNormalBath; δt::Real, rtol::Real=1.0e-4, t::Real=200) -> InfiniteRealCorrelationCache
+    infinite_Δt(bath::AbstractBosonicNormalBath; δt::Real, rtol::Real=1.0e-4, t::Real=200) -> InfiniteRealCorrelationCache
+    infinite_Δt(bath::AbstractBCSBath; δt::Real, rtol::Real=1.0e-4, t::Real=200) -> InfiniteBCSRealCorrelationCache
 
 Translationally invariant real-time hybridization function on the closed
 Keldysh contour, discretized on a grid of step `δt`.
 
-The Toeplitz vectors are grown node by node until the newest element drops
-below `atol`; `t` only sets the maximum real-time window
+The Toeplitz vectors are grown node by node until every lag of the most
+recent half window drops below `rtol*δt^2`, at which point the vectors are
+trimmed back to that half window (the last lag kept is still above the
+threshold — the single-lag rule would stop at near-zeros of an oscillating
+envelope); `t` only sets the maximum real-time window
 (`maxiter = round(Int, t/δt)`) and a warning is emitted if the correlation
-does not decay to `atol` within it.
+does not decay to the threshold within it.
 
 Returns an `InfiniteRealCorrelationCache` (an `InfiniteBCSRealCorrelationCache`
 for a BCS bath), whose `ηⱼₖ`/`ηₖⱼ` vectors can be
@@ -97,7 +103,10 @@ Arguments:
 - `bath`:  a fermionic, bosonic or BCS bath (finite `β` and zero temperature
   are both legal on the real axis);
 - `δt`:  the real-time step size;
-- `atol`:  absolute tolerance for the newest `η` element (default 1.0e-6);
+- `rtol`:  amplitude threshold for the continuous hybridization function —
+  growth stops once every lag of the most recent half window falls below
+  `rtol*δt^2` (default 1.0e-4, i.e. the old absolute 1.0e-6 at `δt = 0.1`);
+  the truncation point is therefore independent of the step size;
 - `t`:  maximum real-time window for the growth (default 200).
 
 Guards: `δt > 0`, `t > 0` and `t/δt ≥ 0.5`, otherwise an `ArgumentError`.

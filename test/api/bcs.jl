@@ -138,7 +138,7 @@ end
 						("BCS 真空 分立模 复 Δ", bcsvacuum(DiracDelta(ω=1.0, α=0.5); Δ=0.3 + 0.4im, μ=0.0)),
 						("BCS 真空 分立模 Δ=0.6 μ=0.3", bcsvacuum(DiracDelta(ω=1.0, α=0.5); Δ=0.6, μ=0.3)),
 						("BCS 真空 连续谱 μ=0.2", bcsvacuum(spectrum(J2; lb=-1.0, ub=1.0); Δ=0.6, μ=0.2)))
-		x = @test_logs (:warn, r"can not decay") infinite_Δτ(bath; δτ=δτ, atol=0.0, β=(m - 1) * δτ)
+		x = @test_logs (:warn, r"can not decay") infinite_Δτ(bath; δτ=δτ, rtol=0.0, β=(m - 1) * δτ)
 		c = BCSCorrelationFunction(x)
 		fin = Δτ(bath; N=m, δτ=δτ)
 		@test IFD.current_size(x) == m
@@ -149,7 +149,7 @@ end
 			@test eltype(cb.data) == eltype(fb.data)
 		end
 	end
-	# 缺省 atol：零温虚时核指数衰减 ⟹ 判据命中、无帽告警；全窗 ≡ 同长有限核
+	# 缺省 rtol：零温虚时核指数衰减 ⟹ 判据命中、无帽告警；全窗 ≡ 同长有限核
 	bath = bcsvacuum(DiracDelta(ω=1.0, α=0.5); Δ=0.6, μ=0.0)
 	x = @test_nowarn infinite_Δτ(bath; δτ=δτ)
 	@test 1 < IFD.current_size(x) < 100
@@ -166,7 +166,7 @@ end
 						("β=1 复 Δ", bcsbath(fermionicbath(asym; β=1.0, μ=0.0), Δ=0.3 + 0.4im)),
 						("β=1 μ=0.3 非对称谱", bcsbath(fermionicbath(asym; β=1.0, μ=0.3), Δ=0.6)),
 						("BCS 真空 μ=0.2", bcsvacuum(asym; Δ=0.6, μ=0.2)))
-		x = @test_logs (:warn, r"can not decay") infinite_Δt(bath; δt=δt, atol=0.0, t=(n - 1) * δt)
+		x = @test_logs (:warn, r"can not decay") infinite_Δt(bath; δt=δt, rtol=0.0, t=(n - 1) * δt)
 		c = BCSCorrelationFunction(x)
 		fin = Δt(bath; N=n, t=n * δt)
 		@test IFD.current_size(x) == n
@@ -185,7 +185,7 @@ end
 	asym = spectrum(ω -> 0.3 * sqrt(max(1 - (ω - 0.2)^2, 0.0)) / π; lb=-0.8, ub=1.2)
 	for (tag, bath, scale) in (("PH 对称 μ=0", bcsbath(fermionicbath(sym; β=1.0, μ=0.0), Δ=0.6), 1.0e-12),
 							   ("μ=0.3 非对称", bcsbath(fermionicbath(asym; β=1.0, μ=0.3), Δ=0.6), 1.0e-5))
-		c = BCSCorrelationFunction(@test_logs (:warn, r"can not decay") infinite_Δt(bath; δt=δt, atol=0.0, t=(n - 1) * δt))
+		c = BCSCorrelationFunction(@test_logs (:warn, r"can not decay") infinite_Δt(bath; δt=δt, rtol=0.0, t=(n - 1) * δt))
 		@test all(branch(c.dd, b1, b2) == -transpose(branch(c.uu, b2, b1)) for b1 in (:+, :-), b2 in (:+, :-))
 		dev = maximum(maximum(abs, Matrix(branch(c.dd, b1, b2)) .- Matrix(branch(c.uu, b1, b2)))
 					  for b1 in (:+, :-), b2 in (:+, :-))

@@ -60,8 +60,8 @@ corr = fermion_Δiw_to_Δτ(Δiw; β = 2.0, N = 32)    # -> ImagCorrelationFunct
 
 ```julia
 vac = BosonicVacuum(j)                               # 零温玻色浴（j = Leggett(α = 0.1, ωc = 1.0)）
-x = infinite_Δτ(vac; δτ = 0.01)                      # 逐节点生长，直到最新元素 ≤ atol（缺省 1e-6）
-IFDiscretization.compute!(x; atol = 1e-8)            # 继续生长（cache 可续长）
+x = infinite_Δτ(vac; δτ = 0.01)                      # 逐节点生长，直到最新元素 ≤ rtol·δτ²（缺省 rtol = 1e-4）
+IFDiscretization.compute!(x; rtol = 1e-6)            # 继续生长（cache 可续长）
 n = IFDiscretization.current_size(x)                 # 当前节点数
 
 rcache = infinite_Δt(bF; δt = 0.05)                  # 实轴：有限 β 与零温浴都合法
@@ -76,9 +76,12 @@ corr = RealCorrelationFunction(rcache)               # 交叉对存储；四支�
 corr = BCSCorrelationFunction(infinite_Δτ(bcsvacuum(f; Δ = 0.5); δτ = 0.01))   # BCS：四味块 uu / ud / du / dd
 ```
 
-`atol` 是最新元素的绝对判据；`β`（虚轴）/ `t`（实轴）只是**窗口帽**——达到帽仍未
-衰减则告警并截在帽上。判据不可达的核（连续谱零温虚时核的代数尾部等）靠帽控制窗口；
-帽绑定的 cache 与同窗有限核前缀逐位相同。
+`rtol` 是连续 hybridization function 的**幅度阈**：核元素正比于 δ²（一个格胞上的
+二重积分），阈值 `rtol·δ²` 不随步长漂，截断时刻与步长无关。虚轴最新元素 ≤ 阈值即停；
+实轴要求最近半个窗内的 lag 全部 ≤ 阈值，并回裁到半窗（单 lag 规则会停在振荡包络的
+近零点上）。`β`（虚轴）/ `t`（实轴）只是**窗口帽**——达到帽仍未衰减则告警并截在帽上
+（`rtol = 0` 即纯帽绑定）。判据不可达的核（连续谱零温虚时核的代数尾部等）靠帽控制
+窗口；帽绑定的 cache 与同窗有限核前缀逐位相同。
 
 ## 方案切换：冻结核 ⇄ 严格核（实轴费米）
 

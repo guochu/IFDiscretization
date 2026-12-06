@@ -44,7 +44,7 @@ function compute_next!(x::InfiniteBCSRealCorrelationCache)
 end
 
 """
-    infinite_Δτ(bath::BCSVacuum; δτ::Real, atol::Real=1.0e-6, β::Real=200) -> InfiniteBCSImagCorrelationCache
+    infinite_Δτ(bath::BCSVacuum; δτ::Real, rtol::Real=1.0e-4, β::Real=200) -> InfiniteBCSImagCorrelationCache
 
 Translationally invariant zero-temperature (β → ∞) imaginary-time
 hybridization function of a BCS (superconducting) `Vacuum` bath, discretized
@@ -65,7 +65,10 @@ Arguments:
 - `bath`:  a BCS zero-temperature bath (`BCSVacuum`, constructed by `bcsvacuum`;
   a finite-`β` `BCSBath` is a `MethodError`);
 - `δτ`:  the imaginary-time step size;
-- `atol`:  absolute tolerance for the newest element (default 1.0e-6);
+- `rtol`:  amplitude threshold for the continuous hybridization function —
+  growth stops once the newest element falls below `rtol*δτ^2`
+  (default 1.0e-4, i.e. the old absolute 1.0e-6 at `δτ = 0.1`); the
+  truncation point is therefore independent of the step size;
 - `β`:  maximum imaginary-time window for the growth (default 200).
 """
 function infinite_Δτ(bath::BCSVacuum; δτ::Real, kwargs...)
@@ -75,7 +78,7 @@ function infinite_Δτ(bath::BCSVacuum; δτ::Real, kwargs...)
 end
 
 """
-    infinite_Δt(bath::AbstractBCSBath; δt::Real, atol::Real=1.0e-6, t::Real=200) -> InfiniteBCSRealCorrelationCache
+    infinite_Δt(bath::AbstractBCSBath; δt::Real, rtol::Real=1.0e-4, t::Real=200) -> InfiniteBCSRealCorrelationCache
 
 Translationally invariant real-time (closed Keldysh contour) hybridization
 function of a BCS (superconducting) bath, discretized on a grid of step `δt`
@@ -94,7 +97,11 @@ combines the four blocks by the same rule as `bcs_Δt` (as a copy).
 Arguments:
 - `bath`:  a BCS bath (`BCSBath` / `BCSVacuum`);
 - `δt`:  the real-time step size;
-- `atol`:  absolute tolerance for the newest element (default 1.0e-6);
+- `rtol`:  amplitude threshold for the continuous hybridization function —
+  growth stops once every lag of the most recent half window falls below
+  `rtol*δt^2`, then the vectors are trimmed back to that half window
+  (default 1.0e-4, i.e. the old absolute 1.0e-6 at `δt = 0.1`); the
+  truncation point is therefore independent of the step size;
 - `t`:  maximum real-time window for the growth (default 200).
 """
 function infinite_Δt(bath::AbstractBCSBath; δt::Real, kwargs...)

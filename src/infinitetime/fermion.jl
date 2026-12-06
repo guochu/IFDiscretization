@@ -38,7 +38,7 @@ function compute_next!(x::InfiniteRealCorrelationCache{<:AbstractFermionicNormal
     return x
 end
 
-"infinite_Δτ(bath::FermionicVacuum; δτ, atol=1.0e-6, β=200) -> InfiniteImagCorrelationCache
+"infinite_Δτ(bath::FermionicVacuum; δτ, rtol=1.0e-4, β=200) -> InfiniteImagCorrelationCache
 
 费米零温浴的方法（总说明见 `infinite_Δτ`）。"
 function infinite_Δτ(bath::FermionicVacuum; δτ::Real, kwargs...)
@@ -47,7 +47,7 @@ function infinite_Δτ(bath::FermionicVacuum; δτ::Real, kwargs...)
     return corr
 end
 
-"infinite_Δt(bath::AbstractFermionicNormalBath; δt, atol=1.0e-6, t=200) -> InfiniteRealCorrelationCache
+"infinite_Δt(bath::AbstractFermionicNormalBath; δt, rtol=1.0e-4, t=200) -> InfiniteRealCorrelationCache
 
 费米浴的方法（总说明见 `infinite_Δt`）；有限 β 与零温都合法。"
 function infinite_Δt(bath::AbstractFermionicNormalBath; δt::Real, kwargs...)
