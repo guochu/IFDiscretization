@@ -24,7 +24,8 @@ function ed_bath_mode(ε::Real, Δ::Number, β::Real)
     p, q = ed_ann(2, 1), ed_ann(2, 2)
     Hb = Hermitian(ε * (p' * p + q' * q) + Δ * (p' * q') + conj(Δ) * (q * p))
     ev = eigen(Hb)
-    w = exp.(-β .* (ev.values .- minimum(ev.values)))
+    # 基态权重取 1（β·0 会算成 NaN）；β = Inf 或很大时激发态权重下溢为 0——零温 = 基态子空间等权
+    w = [iszero(x) ? 1.0 : exp(-β * x) for x in (ev.values .- minimum(ev.values))]
     ρ = ev.vectors * Diagonal(w) * ev.vectors'
     return Hermitian(ρ ./ tr(ρ))
 end

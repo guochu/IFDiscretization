@@ -160,18 +160,44 @@ nb4 × |cols|；`Xb` = 该批 B⁻¹·rhs 列，已含 Woodbury 修正）——�
 ⚠️ **`lu!` 就地销毁 D[q]**（q = 1 对角块按本名改写，源码注明「D[q] 之后不再使用」）：
 同一函数体第二次调用（如 Pfaffian 侧再消一次浴）必须重建 D——O(Q·nb4²) 便宜。
 列独立 ⟹ 批划分任意（批式核心与物化整块逐位同值，探针
-debug/exact_dt_scaling/probe_batched.jl S1b 对拍钉定）。"""
+debug/exact_dt_scaling/probe_batched.jl S1b 对拍钉定）。
+
+# 热边配平（`edge_scale`，2026-12-12）
+
+R 是未归一的 Gibbs 权重（e^{−βε}）时，低温下 R ≫ 1：Woodbury 矩阵 `I + Yt·T⁻¹·W` 的 O(1) 部分
+靠巨大项相抵消得到，精度指数式丢失；β = Inf 且有占据模时 R 含 Inf，LU 直接抛错。配平写法把
+每个模式 k 的热边权重换到占据数形式：`1 + r·κ̄κ = (1 + r)·[(1 − n) + n·κ̄κ]`，n = r/(1+r) ∈ [0,1]，
+对应的仍是同一个 B 的对角合同 `B̃ = S·B·S`——只缩放热边腿（首块 out 腿 rws[k] 与末块 in 腿 cls[k]），
+缩放因子 `edge_scale[k] = s_k = √(1 − n_k)`。调用方传入**已缩放**的角块 `R̃ = S_a·R·S_b`（费米核
+= diag(n)）与 `edge_scale`，本例程按
+
+    B̃ = T + W·Yt，W = [E_a, E_b, E_i1, E_oQ]（4nb 列），
+
+装配：T 保持**满测度**（与 β 无关、恒非奇异——块 LU 永不碰奇异首块），热边腿上的测度条目
+`−1 → −s_k` 作为低秩修正进 Woodbury（Yt 含 Σ = diag(1 − s_k)），角块用 R̃。Woodbury 矩阵是 4nb 阶、
+条目全在 [0, 1] 量级。接口 RHS 只落在未缩放的腿上（i1 = 首块 in 腿、oQ = 末块 out 腿及其余位置），
+所以 `acc = E + C·B̃⁻¹·Cᵀ = E + C·B⁻¹·Cᵀ` 与未配平的同值；`log|det B|` 返回的是 **log|det B̃|**
+（相差 2·Σ log s_k，配分比的记账由调用方按 det(S) 换算）。β = Inf 时占据模 s_k = 0：其 (a_k, b_k)
+两条腿只剩角块 n_k = 1 的 2×2，T 仍非奇异。要求热边几何为 rws = 1:nb、cls = 末块 in 腿。"""
 function _formb_chain_schur_batched(consume!::Fc, acc::Matrix{ComplexF64}, m::Int,
                                     D::Vector{Matrix{ComplexF64}}, ℓ::Vector{Matrix{ComplexF64}},
                                     R::Matrix{ComplexF64}, rws::Vector{Int}, cls::Vector{Int},
-                                    rhs!::Fr; colsbatch::Int=0) where {Fc,Fr}
+                                    rhs!::Fr; colsbatch::Int=0,
+                                    edge_scale::Union{Nothing,AbstractVector{<:Real}}=nothing) where {Fc,Fr}
     Q = length(D)
     nb = length(rws)
     length(cls) == nb || throw(DimensionMismatch("角块行列选择子长度不等"))
     nb4 = size(D[1], 1)
-    nb4 == 2nb || throw(DimensionMismatch("对角块阶须为 2·nb（out/in 腿数），got $nb4 vs nb = $nb"))
+    nb4 == 2nb || throw(DimensionMismatch("对角块阶须为 2·nb（out/in 腿数），got $nb4 vs $nb = $nb"))
     all(1 .<= rws .<= nb4) || throw(ArgumentError("角块行腿须落在首位置块内"))
     all((Q - 1) * nb4 .< cls .<= Q * nb4) || throw(ArgumentError("角块列腿须落在末位置块内"))
+    scaled = edge_scale !== nothing
+    if scaled
+        (rws == collect(1:nb) && cls == collect((Q - 1) * nb4 + nb + 1:Q * nb4)) || throw(ArgumentError(
+            "edge_scale 只支持热边几何 rws = 1:nb（首块 out 腿）× cls = 末块 in 腿"))
+        (length(edge_scale) == nb && all(x -> isfinite(x) && x >= 0, edge_scale)) || throw(ArgumentError(
+            "edge_scale 须为长度 nb 的非负有限缩放因子"))
+    end
     ldet = 0.0
     # 块 LU：D̃_q = D_q + L_q·D̃_{q−1}⁻¹·L_qᵀ（L 只剩 (out,in) 象限 ⟹ 修正只落 (out,out) 象限）
     # 缓冲跨位置复用（rhsB 先装 L_qᵀ 非零部分、ldiv! 后变 X；fresh = 带修正的 Dq 副本——
@@ -226,6 +252,49 @@ function _formb_chain_schur_batched(consume!::Fc, acc::Matrix{ComplexF64}, m::In
         end
         X0
     end
+    cb = colsbatch > 0 ? colsbatch : clamp(cld(128 * 2^20, 16 * nb4 * Q), 1, m)   # 批 ~128 MB（BLAS 效率与峰值内存折中）
+    nw = scaled ? 4nb : 2nb                                           # Woodbury 列数（配平 = 热边腿 + 两端测度伙伴腿）
+    nbuf = max(cb, nw)                                                # 角块批固定 nw 列 ⟹ 缓冲按大者开
+    X0 = zeros(ComplexF64, nb4 * Q, nbuf)                             # 批级缓冲（跨批复用；短批用 1:nc 视图）
+    Zins = zeros(ComplexF64, nb * Q, nbuf)
+    zbuf = zeros(ComplexF64, nb4, nbuf)
+    W0M = zeros(ComplexF64, nb4 * Q, nbuf)
+    if scaled
+        # 配平热边（见 docstring）：腿段 ra = 首块 out（a）、ri = 首块 in（i1）、ro = 末块 out（oQ）、rb = 末块 in（b）
+        ra, ri = 1:nb, nb+1:2nb
+        ro, rb = (Q - 1) * nb4+1:(Q - 1) * nb4+nb, (Q - 1) * nb4+nb+1:Q * nb4
+        Σ = Diagonal(1.0 .- Float64.(edge_scale))                      # 测度条目改动量 σ_k = 1 − s_k（见 applyYt）
+        "Yt·A（A 的行 = 浴腿）。W·Yt 在 (a_k, i1_k)、(oQ_k, b_k) 上给 +σ_k、其转置位置给 −σ_k（满测度 −1 → −s_k），
+        (a_k, b_l) 上给 R[k,l]、(b_k, a_l) 上给 −R[l,k] ⟹ 行组 a：R·A[b] + Σ·A[i1]；b：−Rᵀ·A[a] − Σ·A[oQ]；
+        i1：−Σ·A[a]；oQ：+Σ·A[b]"
+        applyYt(A) = [R * A[rb, :] + Σ * A[ri, :]; -transpose(R) * A[ra, :] - Σ * A[ro, :];
+                      -Σ * A[ra, :]; Σ * A[rb, :]]                        # 4nb × size(A, 2)
+        function edgefill!(yq, q, cols)                               # W = [E_a, E_b, E_i1, E_oQ] 的 RHS 列
+            for (j, c) in enumerate(cols)
+                if q == 1
+                    c ≤ nb && (yq[c, j] = 1.0)
+                    2nb < c ≤ 3nb && (yq[nb + c - 2nb, j] = 1.0)
+                elseif q == Q
+                    nb < c ≤ 2nb && (yq[nb + c - nb, j] = 1.0)
+                    c > 3nb && (yq[c - 3nb, j] = 1.0)
+                end
+            end
+            yq
+        end
+        sweep!(edgefill!, X0, Zins, zbuf, 1:nw)
+        W0 = X0[:, 1:nw]                                              # T⁻¹·W（跨批稳定；索引切片 = 副本）
+        FS = lu(I + applyYt(W0))                                      # I + Yt·T⁻¹·W（4nb 阶，条目 O(1)）
+        for c0 in 1:cb:m
+            cols = c0:min(c0 + cb - 1, m)
+            nc = length(cols)
+            sweep!(rhs!, X0, Zins, zbuf, cols)
+            mul!(view(W0M, :, 1:nc), W0, FS \ applyYt(view(X0, :, 1:nc)))
+            X0v = view(X0, :, 1:nc)
+            X0v .-= view(W0M, :, 1:nc)
+            consume!(acc, X0v, cols)
+        end
+        return acc, ldet + logabsdet(FS)[1]
+    end
     function cornerfill!(yq, q, cols)
         for a in 1:nb
             if q == 1
@@ -236,14 +305,8 @@ function _formb_chain_schur_batched(consume!::Fc, acc::Matrix{ComplexF64}, m::In
         end
         yq
     end
-    cb = colsbatch > 0 ? colsbatch : clamp(cld(128 * 2^20, 16 * nb4 * Q), 1, m)   # 批 ~128 MB（BLAS 效率与峰值内存折中）
-    nbuf = max(cb, 2nb)                                               # 角块批固定 2nb 列 ⟹ 缓冲按大者开
-    X0 = zeros(ComplexF64, nb4 * Q, nbuf)                             # 批级缓冲（跨批复用；短批用 1:nc 视图）
-    Zins = zeros(ComplexF64, nb * Q, nbuf)
-    zbuf = zeros(ComplexF64, nb4, nbuf)
-    W0M = zeros(ComplexF64, nb4 * Q, nbuf)
-    sweep!(cornerfill!, X0, Zins, zbuf, 1:2nb)
-    W0 = X0[:, 1:2nb]                                                 # T⁻¹·[E_rws | E_cls]（角块列副本，跨批稳定）
+    sweep!(cornerfill!, X0, Zins, zbuf, 1:nw)
+    W0 = X0[:, 1:nw]                                                  # T⁻¹·[E_rws | E_cls]（角块列副本，跨批稳定）
     # Woodbury：B = T + W·Yt（W = [E_rws, E_cls]、Yt = [E_cls·Rᵀ | −E_rws·R]）。
     # Yt 只有 2nb·nb 个非零 ⟹ 角块应用按稀疏式取行 Yt·A = [R·A[cls, :]; −Rᵀ·A[rws, :]]，
     # 省 O(Q·nb4·nb·nc) 的稠密 gemm 与 2nb×nb4Q 存储（FS 的算式同值、舍入路径微移 ≤ ulp）
@@ -263,17 +326,18 @@ function _formb_chain_schur_batched(consume!::Fc, acc::Matrix{ComplexF64}, m::In
 end
 
 """块三对角 + 角块的 Schur 求解（稠密 Ct 接口；物化整块 X = B⁻¹·Ct，O(Q·nb4·m) 内存——
-批式核心 `_formb_chain_schur_batched` 的稠密包装）。返回 `(X, logdetB)`。
+批式核心 `_formb_chain_schur_batched` 的稠密包装；`edge_scale` = 热边配平缩放因子，语义见批式核心）。
+返回 `(X, logdetB)`（配平时 logdetB = log|det B̃|）。
 ⚠️ `lu!` 就地销毁 D[q]——同一函数体第二次调用必须重建 D（见批式核心 docstring）。"""
 function _formb_chain_schur(D::Vector{Matrix{ComplexF64}}, ℓ::Vector{Matrix{ComplexF64}},
                             R::Matrix{ComplexF64}, rws::Vector{Int}, cls::Vector{Int},
-                            Ct::Matrix{ComplexF64})
+                            Ct::Matrix{ComplexF64}; edge_scale::Union{Nothing,AbstractVector{<:Real}}=nothing)
     nb4 = size(D[1], 1)
     m = size(Ct, 2)
     X = Matrix{ComplexF64}(undef, nb4 * length(D), m)
     rhs!(yq, q, cols) = (@views yq .= Ct[(q - 1) * nb4 + 1:q * nb4, cols])
     consume!(acc, Xb, cols) = (@views acc[:, cols] .= Xb; acc)
-    return _formb_chain_schur_batched(consume!, X, m, D, ℓ, R, rws, cls, rhs!)
+    return _formb_chain_schur_batched(consume!, X, m, D, ℓ, R, rws, cls, rhs!; edge_scale=edge_scale)
 end
 
 # ------------------------------ 谱离散（原 eigensolve.jl；GL-M 求积节点，

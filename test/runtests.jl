@@ -13,7 +13,8 @@
 #               装配 == 直接 Trotter 逐位 + uniform 核世界线消费证书）+
 #               bcs_realtime.jl（粒子字典 FormB 链：冻结核字面放置语义的 ED
 #               端到端证书 + 闭式/结构化 ↔ 独立 Fock 稠密参照 + Δ=0 退化 +
-#               ν 锚 + raw 参照自检 + Pfaffian 回归）
+#               ν 锚 + raw 参照自检 + Pfaffian 回归）+ lowtemp_realtime.jl
+#               （2026-12-12 热边配平：β = Inf 真空浴 / 大 β 对 Fock ED）
 #               虚轴/混合轴与玻色/BCS 虚混轴严格核退役（README todolist）；
 #               退役路由的分派行为（抛「未实现」）由 scheme 分派 testset 钉住
 #   - osee.jl   GaussianStates 扩展的 corr→系数态 OSEE 测试（purify/解析锚；
@@ -93,6 +94,9 @@ include("exact/_bcs_ed_chain.jl")
 include("exact/_bcs_physical_ref.jl")
 include("exact/fermionic_realtime.jl")
 include("exact/bcs_realtime.jl")
+### 低温 / 零温（2026-12-12 IFD 热边配平）：β = Inf（真空浴、含占据模 / 占据对）与大 β 下
+###   费米 / BCS 实时严格核对 Fock ED；例程层 edge_scale 自检；配分比对高精度 BigFloat 原式
+include("exact/lowtemp_realtime.jl")
 
 # 存档回归已移除（2026-12-03）——见头注「不移植」节；存档 CSV 仍在 test/quapi/archive_*。
 

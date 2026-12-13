@@ -96,12 +96,13 @@ julia --project=. test/runtests.jl
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-当前 14532 项全部通过（单线程约 16 分钟），覆盖：三种统计 × 三轮廓的冻结核、
+当前 14594 项全部通过（单线程约 16–18 分钟），覆盖：三种统计 × 三轮廓的冻结核、
 无穷温窗 `infinite_Δτ` / `infinite_Δt`（QuAPI 测试集移植 + 帽绑定 cache ≡ 有限核前缀
 逐位 + InfiniteTEMPO 消费面）、方案分派、费米实轴严格核（带踢 Schur 装配契约 Z ≡ 1 机器证书 + uniform 核
 世界线消费证书 == Fock ED）、BCS 实轴严格核（冻结核字面放置语义 ED 端到端
 证书 + 闭式 cell/热边 == Fock 提取 + 结构化 Schur == 独立 Fock 稠密参照 +
-Δ=0 退化 + raw 参照自检 + Pfaffian 回归）、存档逐字节回归、
+Δ=0 退化 + raw 参照自检 + Pfaffian 回归）、低温 / 零温热边配平（β = Inf 真空浴、大 β：世界线消费
+== Fock ED + 结构化 == 稠密 + 配分比）、存档逐字节回归、
 GaussianStates 扩展 OSEE。
 
 ## 文档构建

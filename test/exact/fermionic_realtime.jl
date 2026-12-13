@@ -173,9 +173,25 @@ end
 # （生产点 N=128·K=64 实报 ~51 s / ~18 GB；现发布路径 = 块三对角 + 角块结构化
 # 消浴，见 src/fermions/exact/real.jl `_formb_chain_schur_batched`）。
 # =============================================================================
+"""原式 det(I + B·R·B†)/det(I + R)（R = diag(e^{−βε})）的高精度求值——配平形配分比的参照。
+位宽取 256 + 1.5·β·max|ε|：未配平写法靠 LU 主元相消，误差 ∝ 2^{−p}·e^{β·max|ε|}
+（Float64 的 53 位在 β·max|ε| ≈ 20–30 即到 1e-13–1e-7；256 位在 β = 200、max|ε| = 1 实测给出
+−2.75e7 对真值 0.82）。O(K³) 的高精度运算，只给小 K 用。"""
+function _exrt_ν_big(Bprod, εs, β)
+    x = isempty(εs) ? 0.0 : Float64(β) * maximum(abs, εs)
+    setprecision(BigFloat, 256 + ceil(Int, 1.5 * x)) do
+        Bb = Complex{BigFloat}.(Bprod)
+        Rb = Diagonal([exp(-BigFloat(β) * BigFloat(e)) for e in εs])
+        real(det(I + Bb * Rb * Bb') / det(I + Rb))
+    end
+end
+
+# balanced（2026-12-12，lowtemp_realtime.jl 用）：热边取配平写法——角块 = 占据数 n、热边腿
+# （前向首位置的 bars、后向首位置的 etas）上的测度 −1 → −√(1 − n)，即 src 的对角合同 B̃ = S·B·S
+# 在这里的直接物化；β = Inf 合法。缺省 false = 未配平的 e^{−βε}（2026-12-12 之前的 src 写法，逐字留档）。
 function _exrt_formb_kernel_dense(f::AbstractBoundedFunction; β::Real, N::Int, t::Real,
                                   μ::Real=0, gfsolver::ToulouseSolver=EDToulouseSolver(64),
-                                  return_legpos::Bool=false)
+                                  return_legpos::Bool=false, balanced::Bool=false)
     N >= 1 || throw(ArgumentError("N ≥ 1（got N = $N）"))
     M = IFD._nbath(gfsolver)
     Es, Vsq, wΓ = IFD._quad_nodes(f, μ, M)
@@ -223,12 +239,14 @@ function _exrt_formb_kernel_dense(f::AbstractBoundedFunction; β::Real, N::Int, 
         IFD._formb_qadd!(A, IFD._formb_ifslot(step + 1, :-, :bar), IFD._formb_ifslot(step + 1, :-, :eta),
                          output_pair.bars, input_pair.etas, adjoint(Us[step + 1]))
     end
-    thermal = Diagonal(exp.(Float64(β) .* (.-εs)))
+    thermal = balanced ? Diagonal(fermidirac.(Float64(β), εs)) : Diagonal(exp.(Float64(β) .* (.-εs)))
     for i in 1:K, j in 1:K
         IFD._formb_put!(A, forward_pairs[1].bars[i], backward_pairs[1].etas[j], thermal[i, j])
     end
     for pair in pair_data, mode in 1:K
-        IFD._formb_put!(A, pair.bars[mode], pair.etas[mode], -1.0)
+        m = balanced && (pair === forward_pairs[1] || pair === backward_pairs[1]) ?
+            -sqrt(fermidirac(Float64(β), -εs[mode])) : -1.0
+        IFD._formb_put!(A, pair.bars[mode], pair.etas[mode], m)
     end
     E = A[1:nif, 1:nif]
     C = A[1:nif, nif+1:end]
@@ -240,8 +258,17 @@ function _exrt_formb_kernel_dense(f::AbstractBoundedFunction; β::Real, N::Int, 
     for c in 1:N
         Bprod = Us[c][2:end, 2:end] * Bprod
     end
-    R = Diagonal(exp.(Float64(β) .* (.-εs)))
-    ν = det(I + Bprod * R * Bprod') / det(I + R)
+    if balanced
+        occ = findall(<(0), εs)
+        ν = if isinf(β)
+            isempty(occ) ? 1.0 : real(det((Bprod' * Bprod)[occ, occ]))      # T = 0 解析值：占据模上的 B†B 子块
+        else
+            _exrt_ν_big(Bprod, εs, β)                                    # 原式的高精度求值（参照侧不怕巨大的 R）
+        end
+    else
+        R = Diagonal(exp.(Float64(β) .* (.-εs)))
+        ν = det(I + Bprod * R * Bprod') / det(I + R)
+    end
     Ginv = inv(G)
     GA = (Ginv .- transpose(Ginv)) ./ 2
     sgn = -1                            # FormB elim_sign：exp(−½jᵀG⁻¹j) 的整体负号

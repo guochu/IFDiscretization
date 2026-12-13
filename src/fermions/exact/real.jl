@@ -12,6 +12,27 @@
 _exrt_legpos(j0::Int, br::Symbol, ā::Bool) = 4 * j0 + (br === :+ ? 0 : 2) + (ā ? 2 : 1)
 
 """
+    _fermion_partition_ratio(Bprod, εs, β) -> Float64
+
+浴链配分比 ``ν = det(I + B·R·B†)/det(I + R)``（`B = Bprod` = 闭合前向链的浴块乘积、
+``R = diag(e^{-βε})``）的**配平形**（2026-12-12）：
+
+    ν = det(diag(n̄) + diag(√n)·(B†B)·diag(√n))，  n = fermidirac(β, ε)，  n̄ = 1 − n
+
+（由 ``I + R·B†B = diag(1+r)·[diag(n̄) + diag(n)·B†B]`` 与 Sylvester 恒等式得到）。矩阵是
+厄米半正定、条目 O(1)。原式的两个行列式在 r ≫ 1 时各自巨大，且 O(1) 的比值靠 LU 主元相消得到：
+半满连续谱（GL-64、μ = 0、N = 4）实测相对误差 β = 20 时 2e-13 / 5e-11、β = 30 时 1e-9 / 3e-7
+（t = 0.4 / 0.5 两组），随 β 近似指数增长；log det(I+R) 过 709（β ≈ 35）即溢出成 NaN。β = Inf 时
+n = 1（占据模）/ 0（空模），ν = det(占据模上的 B†B 子块)。
+"""
+function _fermion_partition_ratio(Bprod::AbstractMatrix, εs::AbstractVector{<:Real}, β::Real)
+    n = fermidirac.(Float64(β), εs)
+    nbar = fermidirac.(Float64(β), .-εs)              # = 1 − n，取空穴占据以免低温下被舍入成 0
+    sq = Diagonal(sqrt.(n))
+    return real(det(Diagonal(nbar) + sq * (Bprod' * Bprod) * sq))
+end
+
+"""
     exact_fermionic_Δt(f; β, N, t, μ=0, gfsolver=EDToulouseSolver(64))
         -> (ExactRealCorrelationFunction, normdelta)
 
@@ -27,7 +48,8 @@ _exrt_legpos(j0::Int, br::Symbol, ā::Bool) = 4 * j0 + (br === :+ ? 0 : 2) + (ā
    机器精确**（消费参考实现 = GTEMPO `exactif_pipeline`；机器锚 = GTEMPO
    test/exactif 阶梯）。
 3. **归一契约**：`Z = 轮廓收缩 × normdelta`（比值观测量严格相消）；
-   `normdelta = ν·Pf(G)`，ν = 浴链配分比 `det(I+BRB†)/det(I+R)`。
+   `normdelta = ν·Pf(G)`，ν = 浴链配分比 `det(I+BRB†)/det(I+R)`
+   （配平求值 `_fermion_partition_ratio`）。
 4. **裸核契约（2026-11-28）**：核为**测度自由**（bare）二次型——FormB 消元的
    Schur 装配天然在 (+,+)/(-,-) 同支等时对角接触位（逐胞 c = 1..N，逐支逐带）
    吸收一个 −1 接口分辨率单位（幂零像 `exp(−x̄x) = 1 − x̄x`，挂接口结构、不挂
@@ -41,7 +63,8 @@ _exrt_legpos(j0::Int, br::Symbol, ā::Bool) = 4 * j0 + (br === :+ ? 0 : 2) + (ā
 # 构造（形态 B / FormB 消元；块三对角 + 角块结构化装配）
 接口槽（c = 1..N × 支 × (bar, eta)）+ bath 配对（trace_final + forward(N) +
 backward(N)，每对 (γ̄,γ) 测度 −1）的总 Gaussian 经耦合演化 W = e^{−i·δt·h₀} 缝合
-（均匀 cell ⟹ 一次 h₀ 本征分解生成全部传播子）、热边 e^{−βε} 进 bath 块；
+（均匀 cell ⟹ 一次 h₀ 本征分解生成全部传播子）、热边（占据数形式的配平写法，
+见下「温度范围」）进 bath 块；
 bath 块沿轮廓 = 块三对角 + 热边角块，经 `_formb_chain_schur_batched` 结构化消浴
 （逐块部分主元 LU + 角块 Woodbury，O(N·K³) 时间 / O(N·K² + 批) 内存；接口 C 稀疏
 存储、列批 solve → 立即收缩——BCS 粒子字典核同引擎），
@@ -59,6 +82,16 @@ bath 块沿轮廓 = 块三对角 + 热边角块，经 `_formb_chain_schur_batche
 离散谱（DiracDelta/DiscreteSpectrum）物理模式直取——核对该离散链机器
 精确；连续谱 gfsolver 求积节点离散（GL-M，收敛到连续极限）。
 
+# 温度范围（2026-12-12 热边配平）
+β 取任意非负数，**含 `Inf`（零温；`FermionicVacuum` / `discretefermionicvacuum` 的
+`bath.β` 就是 Inf）**，有占据模（ε_k < 0）也合法。热边按占据数形式装配（角块 = n、
+热边腿缩放 √(1−n)，机制见 `_formb_chain_schur_batched` docstring），配分比走
+`_fermion_partition_ratio`：全部条目 O(1)，低温下核块与 normdelta 都不溢出、不抵消。
+2026-12-12 之前热边是未归一的 Gibbs 权重 e^{−βε}：β = Inf 且有占据模时 LAPACK 抛
+`matrix contains Infs or NaNs`；有限 β 下 normdelta 的相对误差随 β 指数增长
+（半满连续谱 GL-64 实测：β = 20 时相对误差 1e-13–1e-11、β = 30 时 1e-9–1e-7，β ≈ 35 溢出成
+NaN）。金标准 = test/exact/lowtemp_realtime.jl。
+
 # 与带踢核的边界
 带踢「算符忠实」核（核内携带杂质踢相位 x_k = e^{−iαε_d}，Z ≡ 1、观测量 =
 门序列的精确收缩）**不属于本契约**——它违反纯耦合项要求（核依赖杂质
@@ -69,6 +102,7 @@ bath 块沿轮廓 = 块三对角 + 热边角块，经 `_formb_chain_schur_batche
 function exact_fermionic_Δt(f::AbstractBoundedFunction; β::Real, N::Int, t::Real,
                             μ::Real=0, gfsolver::ToulouseSolver=EDToulouseSolver(64))
     N >= 1 || throw(ArgumentError("N ≥ 1（got N = $N）"))
+    (isnan(β) || β >= 0) || throw(ArgumentError("β 须为非负数或 Inf（零温），got β = $β"))
     M = _nbath(gfsolver)
     Es, Vsq, wΓ = _quad_nodes(f, μ, M)
     keep = wΓ .> 0                      # 剔除谱为零区域的节点（死模不改配分）
@@ -142,10 +176,17 @@ function exact_fermionic_Δt(f::AbstractBoundedFunction; β::Real, N::Int, t::Re
         end
         eff
     end
-    R = Matrix{ComplexF64}(diagm(exp.(Float64(β) .* (.-εs))))
+    nocc = fermidirac.(Float64(β), εs)                                  # 占据数 r/(1+r)，r = e^{−βε}
+    R = Matrix{ComplexF64}(Diagonal(nocc))                              # 配平角块 = n（见下）
     rws = collect(1:nb)
     cls = collect(((Q - 1) * nb4 + nb + 1):(Q * nb4))
-    effective, _ = _formb_chain_schur_batched(sandwich!, E, nif, D, ℓ, R, rws, cls, rhs!)
+    # 热边配平（2026-12-12）：未归一 Gibbs 权重 e^{−βε} 在低温下 ≫ 1、β = Inf 的占据模处为 Inf；改写成占据数
+    # 形式 1 + r·κ̄κ = (1 + r)·[(1 − n) + n·κ̄κ]，n = r/(1+r)，对应浴块的对角合同 S·B·S（只缩放热边腿，
+    # 因子 √(1 − n)，见 _formb_chain_schur_batched docstring）。G 不变；β = Inf 时占据模 n = 1。
+    # 1 − n 取 fermidirac(β, −ε)（空穴占据）而不是 1 − n：低温下后者被舍入成 0。
+    nbar = fermidirac.(Float64(β), .-εs)
+    effective, _ = _formb_chain_schur_batched(sandwich!, E, nif, D, ℓ, R, rws, cls, rhs!;
+                                               edge_scale=sqrt.(nbar))
     empty!(D); empty!(ℓ)                # 求解后死对象（D 已被 lu! 契约销毁、ℓ 只喂引擎）——readout 前交还 GC
     Gt = Matrix(transpose(effective))   # G = antisym(effective)（转置先物化再就地减——懒 .-= 有别名风险）
     effective .-= Gt
@@ -156,8 +197,7 @@ function exact_fermionic_Δt(f::AbstractBoundedFunction; β::Real, N::Int, t::Re
     for c in 1:N
         Bprod = U[2:end, 2:end] * Bprod
     end
-    Rth = Diagonal(exp.(Float64(β) .* (.-εs)))
-    ν = det(I + Bprod * Rth * Bprod') / det(I + Rth)
+    ν = _fermion_partition_ratio(Bprod, εs, β)      # B 的链乘序 = cells 升序左乘，与认证参照一致
     Ginv = inv(G)
     GA = transpose!(similar(Ginv), Ginv)    # GA = antisym(Ginv)：借 Ginv 死缓冲就地（转置 → 减 → 半）
     Ginv .-= GA

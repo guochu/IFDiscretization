@@ -115,7 +115,7 @@ Exact 路由抛「未实现」（退役面与恢复入口见文末 todolist）�
 
 | 入口 | 轮廓 | Z 证书（normdelta 定义） | 金标准（test/exact/） |
 |---|---|---|---|
-| `exact_fermionic_Δt`（+ 内部入口 `_cells`，未导出） | 闭 Keldysh 开线 | **Z ≡ 1 机器（任意 ε_d/调度）**；`n̄_vac = Z·(1 − A⁻¹[ā⁻_N, a⁺_N])` | fermionic_realtime.jl（58） |
+| `exact_fermionic_Δt`（+ 内部入口 `_cells`，未导出） | 闭 Keldysh 开线 | **Z ≡ 1 机器（任意 ε_d/调度）**；`n̄_vac = Z·(1 − A⁻¹[ā⁻_N, a⁺_N])` | fermionic_realtime.jl（58）＋ lowtemp_realtime.jl（零温 / 大 β） |
 
 - 补零 pair 网格调度（每 gap 一 Trotter 因子）下：order 2 = Strang 门链
   （n̄ 斜率 2.0）、order 1（n̄ 斜率 1.05）——两阶真实分离。
@@ -124,6 +124,15 @@ Exact 路由抛「未实现」（退役面与恢复入口见文末 todolist）�
 - BB 消元走块结构求解：实时 = 双分支双对角 + 两角块
   （`det(BB) = det(I + ΦΘΨ)`），复杂度 O(N·K²·Limp + K³)；稠密参照
   `_exrt_strict_kernel_dense`（测试侧）保留（机器等价受测）。
+- **温度范围（2026-12-12 热边配平）**：β 取任意非负数，**含 `Inf`（零温；
+  `fermionicvacuum` / `discretefermionicvacuum` 的 `bath.β` 就是 `Inf`）**，有占据模
+  （ε_k < 0）也合法。热边按占据数形式装配——角块 = 占据数 n、热边腿缩放 √(1 − n)
+  （`_formb_chain_schur_batched(; edge_scale=…)`），配分比取配平形
+  `ν = det(diag(n̄) + diag(√n)·(B†B)·diag(√n))`（`_fermion_partition_ratio`，厄米半正定、
+  条目 O(1)）。2026-12-12 之前热边是未归一的 Gibbs 权重 e^{−βε}：β = Inf 且有占据模时
+  LAPACK 抛 `matrix contains Infs or NaNs`；有限 β 下 normdelta 的相对误差随 β 近似指数
+  增长（半满连续谱 GL-64 实测 β = 20 时 1e-13–1e-11、β = 30 时 1e-9–1e-7），β ≈ 35
+  溢出成 NaN。金标准 lowtemp_realtime.jl。
 - 虚轴（`exact_fermionic_Δτ`）与混合轴（`exact_fermionic_Δm`）严格核已退役
   （2026-11-25 轴面收敛）——契约与金标准见文末 todolist。
 
@@ -146,12 +155,22 @@ u = conj(𝔘₂₂⁻¹)、v = (𝔘₂₂⁻¹𝔘₂₁)†、w = (𝔘₁₂
 逐块读出（conj ↔ eta、plain ↔ bar——与费米核同一规则）。normdelta = ν·Pf(G)，
 ν = |c₀|^{2N}·a_edge·|Pf(B)|/Z_B（离散链浴配分函数 / 精确浴配分函数）。
 
+**温度范围（2026-12-12 热边配平）**：β 取任意非负数，**含 `Inf`（零温；`bcsvacuum` /
+`discretebcsvacuum` 的 `bath.β` 就是 `Inf`）**，Δ = 0 与 Δ ≠ 0 都合法。热边由
+`_bcs_pair_edge` 按配平写法给出：逐对权重换成相对偶宇称基态的值（奇态权重 e^{−βE}，
+β = Inf 给 0），该对的四条热边腿做对角合同 S；同一个 ν 改写成
+ν = |c₀|^{2N}·|Pf(B̃)|·∏_k f_k（B̃ = S·B·S，全程对数相加）。2026-12-12 之前热边除以
+真空权重 a = ⟨00|e^{−βH_k}|00⟩：Δ = 0 的占据对上角块 = e^{|βε|}（β|ε| ≳ 709 即 Inf）、
+Z_B = ∏(1+r)² 更早溢出，β = Inf 时 NaN。
+
 **证书**（`test/exact/bcs_realtime.jl`）：冻结核字面放置语义下世界线消费的
 Z≡1、n̄↑、n̄↓、⟨d↓d↑⟩、⟨d†↑d†↓⟩ == 多模 Fock ED 门序列链，机器精度
 （一般谱 × 实/复 Δ × orders 1/2 × N；T8）；闭式 cell/热边 == Fock 精确提取
 （T0）；结构化装配 == **独立** Fock 稠密参照（T0d）。Δ=0 退化：`uu` == `dd` ==
 费米核（谱 ε）逐位、`ud = du ≡ 0`、normdelta = 费米 normdelta²；V→0 极限
-核平凡、ν→1。`exact_bcs_Δτ/Δm` 仍退役（2026-11-25 轴面收敛）——统一入口的
+核平凡、ν→1。**低温 / 零温证书**（lowtemp_realtime.jl）：β = Inf 与 β = 1e6 下同一套世界线
+消费 == Fock ED；`_bcs_pair_edge` 对 `_bcs_pair_gibbs` 的逐对比值。
+`exact_bcs_Δτ/Δm` 仍退役（2026-11-25 轴面收敛）——统一入口的
 Exact 路由抛「未实现」。BCS 的 QuAPI 冻结核路线（`bcs_Δτ/Δt/Δm` +
 `Δτ/Δt/Δm(bath; scheme=QuAPI())`）**不受影响**。
 
@@ -176,6 +195,9 @@ test/exact/      实轴严格核金标准：fermionic_realtime.jl（费米 FormB
                  uniform 核世界线消费证书）与 bcs_realtime.jl（BCS 粒子字典核：
                  冻结核字面放置语义的 ED 端到端证书 + 闭式/结构化 ↔ 独立 Fock
                  稠密参照 + Δ=0 退化 + ν 锚 + Pfaffian 回归）；
+                 lowtemp_realtime.jl = 热边配平（2026-12-12）：β = Inf（真空浴、含占据模）
+                 与大 β 的费米 / BCS 严格核对 Fock ED 证书 + 例程层 edge_scale 自检 +
+                 配分比对高精度 BigFloat 原式 + 结构化 ↔ 稠密 + 守卫与统一入口分派；
                  _worldline.jl = GTEMPO 严格核消费语义的世界线求值器，
                  _bcs_ed_chain.jl / _fermion_ed_chain.jl = Fock ED 门序列链参照，
                  _bcs_physical_ref.jl = BCS 严格核的独立 Fock 稠密参照。
@@ -183,9 +205,11 @@ test/exact/      实轴严格核金标准：fermionic_realtime.jl（费米 FormB
                  分派 testset 钉住
 ```
 
-全量：`julia --project=. test/runtests.jl`（当前 14565 绿，单线程约 16 分钟——无穷温窗
+全量：`julia --project=. test/runtests.jl`（当前 14594 绿，单线程约 16–18 分钟——无穷温窗
 的移植测试占其中约 7 分钟，QuAPI 原参数的 `infinite fermionic Δt`（窗口 t = 100 ⟹ 1001 lag）
-一个就 3 分钟；勿加 `-t`、`BLAS.set_num_threads(1)`、勿与其它 julia 进程并行）。
+一个就 3 分钟；低温 / 零温金标准 lowtemp_realtime.jl 占 1739 项；勿加 `-t`、并设
+`OPENBLAS_NUM_THREADS=1`（否则 BLAS 自己开线程，2026-12-12 实测反而拖到 30 分钟）、勿与其它
+julia 进程并行）。
 
 文档（Documenter，镜像 QuAPI 体系）：`julia --project=docs docs/make.jl`
 构建到 docs/build/（KaTeX 本地自托管，file:// 可读）；
