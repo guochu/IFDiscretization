@@ -6,11 +6,8 @@ module IFDiscretization
 # 「离散 IF 怎么算」。统计（玻色/费米/BCS）由 bath 对象类型承担（Δτ/Δt/Δm 的
 # 第一个输入必须是 bath），核技术由 scheme 关键字承担：
 #   Δτ(bath; N=…, scheme=QuAPI())                    # 一阶 Trotter 冻结核
-# 严格核（ExactKernel 族）分派面 = 实轴（费米 Δt + BCS Δt）；虚轴/混合轴
-# 严格核与玻色严格核（exact_fermionic_Δτ/Δm、exact_bosonic_Δτ/Δt/Δm、
-# exact_bcs_Δτ/Δm）已于 2026-11-25 退役——统一入口对其路由抛「未实现」，
-# 恢复入口见 README todolist；实轴严格消费 = exact_fermionic_Δt /
-# exact_bcs_Δt 直连调用。
+# 严格核支持普通费米与 BCS 的有限虚轴、实轴及混合轴。
+# 玻色严格核尚未实现；热轮廓要求有限正 β。
 #
 # 无穷温窗（无限链）冻结核：β → ∞ 虚轴 / t → ∞ 实轴的平移不变 Toeplitz 核，见
 # src/infinitetime/——只支持 QuAPI 冻结核，入口 infinite_Δτ / infinite_Δt 不带 scheme。
@@ -41,20 +38,19 @@ export AbstractContourIndex, GrassmannContourIndex, BosonicContourIndex
 # exact_fermionic_Δt docstring：核内只含浴+耦合、无杂质信息；消费收缩 =
 # 同调度直接 Trotter 链的迹，任意 ε_d 机器精确）。带踢算符忠实核构造 =
 # 测试 helper（test/exact/_kicks_helper.jl、_bcs_kicks_helper.jl），不在包内。
-# 2026-11-25 轴面收敛：仅存实轴——费米 exact_fermionic_Δt + BCS
-# exact_bcs_Δt（粒子字典 FormB 链，消费契约 = 冻结核字面放置语义）；
-# 虚轴/混合轴与玻色严格核
-#（exact_fermionic_Δτ/Δm、exact_bosonic_Δτ/Δt/Δm、exact_bcs_Δτ/Δm）
-# 退役——scheme 类型层保留，统一入口路由抛「未实现」，恢复入口见
-# README todolist。
-export ExactKernel, ExactEqualDistantKernel, exact_fermionic_Δt, exact_bcs_Δt
+# 普通费米虚轴／混合轴采用局部稀疏浴图及批量求解，见 thermal.jl。
+# BCS 热轮廓在内部粒子—空穴消浴后转回物理粒子四块，见 bcs/exact/thermal.jl。
+# 玻色严格核仍未实现。
+export ExactKernel, ExactEqualDistantKernel
+export exact_fermionic_Δτ, exact_fermionic_Δt, exact_fermionic_Δm
+export exact_bcs_Δτ, exact_bcs_Δt, exact_bcs_Δm
 
 # 离散方案与格林函数求解器
 export DiscretizationScheme, FrozenKernel, QuAPI
 export ToulouseSolver, EDToulouseSolver, AnaToulouseSolver
 
-# 严格核装配级载体（ExactKernel 族输出；配对 Δ + 腿基，branch 切片无损）
-export ExactRealCorrelationFunction
+# 严格核装配级载体（ExactKernel 族输出；独立分支块，branch 切片无损）
+export ExactRealCorrelationFunction, ExactImagCorrelationFunction, ExactMixedCorrelationFunction
 
 # numerical tolerance
 export get_quapi_tol, set_quapi_tol!
@@ -65,6 +61,7 @@ export gauss_legendre
 using Base: @boundscheck
 using ImpurityModelBase
 using LinearAlgebra
+import SparseArrays
 
 # branch/branches 由 ImpurityModelBase 定义并 export（Green 函数侧）；
 # IFDiscretization 对同一函数在相关函数（IF）侧重载，避免双包同名函数歧义。

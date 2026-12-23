@@ -15,8 +15,8 @@
 #               端到端证书 + 闭式/结构化 ↔ 独立 Fock 稠密参照 + Δ=0 退化 +
 #               ν 锚 + raw 参照自检 + Pfaffian 回归）+ lowtemp_realtime.jl
 #               （2026-12-12 热边配平：β = Inf 真空浴 / 大 β 对 Fock ED）
-#               虚轴/混合轴与玻色/BCS 虚混轴严格核退役（README todolist）；
-#               退役路由的分派行为（抛「未实现」）由 scheme 分派 testset 钉住
+#               bcs_thermal.jl 覆盖有限正 β 的 BCS 虚／混合轴严格核与普通浴退化；
+#               玻色严格路线仍由 scheme 分派 testset 钉住「未实现」行为
 #   - osee.jl   GaussianStates 扩展的 corr→系数态 OSEE 测试（purify/解析锚；
 #               稠密张量锚段留在 QuAPI/test/osee.jl）。默认环境（@v1.10）
 #               dev 了 GaussianStates 时经 `julia --project=. test/runtests.jl`
@@ -43,6 +43,8 @@
 # using 随 performance/ 母本镜像逐字保留（含 Printf）。
 using Test
 using LinearAlgebra
+using Random
+using SparseArrays
 using ImpurityModelBase
 using IFDiscretization
 import IFDiscretization as IFD
@@ -94,6 +96,8 @@ include("exact/_bcs_ed_chain.jl")
 include("exact/_bcs_physical_ref.jl")
 include("exact/fermionic_realtime.jl")
 include("exact/bcs_realtime.jl")
+include("exact/bcs_thermal.jl")
+include("exact/thermal/runtests.jl")
 ### 低温 / 零温（2026-12-12 IFD 热边配平）：β = Inf（真空浴、含占据模 / 占据对）与大 β 下
 ###   费米 / BCS 实时严格核对 Fock ED；例程层 edge_scale 自检；配分比对高精度 BigFloat 原式
 include("exact/lowtemp_realtime.jl")
@@ -125,12 +129,11 @@ include("exact/lowtemp_realtime.jl")
     xtc = IFD.Δt(bC, N=4, t=0.8, scheme=e)
     ytc = IFD.exact_bcs_Δt(fF, β=β, N=4, t=0.8, Δ=0.4, gfsolver=IFD.EDToulouseSolver(32))
     @test xtc.uu == ytc[1].uu && xtc.dd == ytc[1].dd && xtc.ud == ytc[1].ud && xtc.du == ytc[1].du
-    # 退役严格分派（2026-11-25 轴面收敛）：统一入口路由抛「未实现」；
-    # 恢复入口见 README todolist
-    @test_throws ErrorException IFD.Δτ(bF, N=5, scheme=e)   # exact_fermionic_Δτ
-    @test_throws ErrorException IFD.Δm(bF, Nτ=3, Nt=3, t=0.6, scheme=e)  # exact_fermionic_Δm
-    @test_throws ErrorException IFD.Δτ(bC, N=5, scheme=e)   # exact_bcs_Δτ
-    @test_throws ErrorException IFD.Δm(bC, Nτ=3, t=0.6, Nt=3, scheme=e)  # exact_bcs_Δm
+    # 普通费米与 BCS 热轮廓已恢复；玻色严格路线仍未实现。
+    @test IFD.Δτ(bF, N=5, scheme=e) isa IFD.ExactImagCorrelationFunction{Fermion}
+    @test IFD.Δm(bF, Nτ=3, Nt=3, t=0.6, scheme=e) isa IFD.ExactMixedCorrelationFunction{Fermion}
+    @test IFD.Δτ(bC, N=5, scheme=e).uu isa IFD.ExactImagCorrelationFunction{Fermion}
+    @test IFD.Δm(bC, Nτ=3, t=0.6, Nt=3, scheme=e).uu isa IFD.ExactMixedCorrelationFunction{Fermion}
     @test_throws ErrorException IFD.Δτ(bB, N=5, scheme=e)   # exact_bosonic_Δτ
     @test_throws ErrorException IFD.Δt(bB, N=4, t=0.8, scheme=e)         # exact_bosonic_Δt
     @test_throws ErrorException IFD.Δm(bB, Nτ=3, Nt=3, t=0.6, scheme=e)  # exact_bosonic_Δm

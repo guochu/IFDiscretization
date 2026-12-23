@@ -10,16 +10,22 @@ include("exact/exact.jl")
 
 费米浴虚时 hybridization function。`scheme::DiscretizationScheme` 选核技术：
 `QuAPI()`（默认，一阶冻结核梯形装配），返回 `ImagCorrelationFunction`；
-`ExactEqualDistantKernel`（虚轴严格核路由）**未实现**——`exact_fermionic_Δτ`
-已于 2026-11-25 退役（恢复入口见 README todolist）。β、μ 从 bath 对象读取。
+`ExactEqualDistantKernel` 返回 `ExactImagCorrelationFunction`（实验恢复）。
+β、μ 从 bath 读取；严格路线要求有限 β>0 且 N*δτ=β。归一化标量由
+直接调用 `exact_fermionic_Δτ` 获取。
+严格路线可传 `backend=:sparse`（默认）或 `backend=:cycle`；QuAPI 不接受
+显式指定的 backend。
 """
-Δτ(bath::AbstractFermionicNormalBath; N::Int, δτ::Real=bath.β/N,
-   scheme::DiscretizationScheme=QuAPI()) = _fermions_Δτ(scheme, bath, N, δτ)
+Δτ(bath::AbstractFermionicNormalBath; N::Int, δτ::Real = bath.β / N,
+   scheme::DiscretizationScheme = QuAPI(), kwargs...) =
+    _fermions_Δτ(scheme, bath, N, δτ; kwargs...)
 
 _fermions_Δτ(::QuAPI, bath::AbstractFermionicNormalBath, N::Int, δτ::Real) =
     fermionic_Δτ(bath.spectrum, β=bath.β, N=N, μ=bath.μ, δτ=δτ)
-_fermions_Δτ(::ExactEqualDistantKernel, bath::AbstractFermionicNormalBath, N::Int, δτ::Real) =
-    error("未实现：虚轴严格核 exact_fermionic_Δτ 已退役（2026-11-25 轴面收敛；恢复入口见 README todolist）")
+_fermions_Δτ(s::ExactEqualDistantKernel, bath::AbstractFermionicNormalBath, N::Int, δτ::Real;
+             backend::Symbol = :sparse) =
+    exact_fermionic_Δτ(bath.spectrum;
+        β = bath.β, N = N, δτ = δτ, μ = bath.μ, gfsolver = s.solver, backend)[1]
 
 """
     Δt(bath::AbstractFermionicNormalBath; N, t, scheme=QuAPI())
@@ -42,14 +48,19 @@ _fermions_Δt(s::ExactEqualDistantKernel, bath::AbstractFermionicNormalBath, N::
 
 费米浴混合（Kadanoff-Baym L 形）轮廓 hybridization function。
 `scheme::DiscretizationScheme` 选核技术：`QuAPI()`（默认），返回
-`MixedCorrelationFunction`；`ExactEqualDistantKernel`（混合轴严格核路由）
-**未实现**——`exact_fermionic_Δm` 已于 2026-11-25 退役（恢复入口见 README
-todolist）。
+`MixedCorrelationFunction`；`ExactEqualDistantKernel` 返回九块独立存储的
+`ExactMixedCorrelationFunction`（实验恢复）。直接调用 `exact_fermionic_Δm`
+同时返回自由浴归一化下的严格核标量。
+严格路线可传 `backend=:sparse`（默认）或 `backend=:cycle`；QuAPI 不接受
+显式指定的 backend。
 """
-Δm(bath::AbstractFermionicNormalBath; Nτ::Int, t::Real, Nt::Int, δτ::Real=bath.β/Nτ,
-   scheme::DiscretizationScheme=QuAPI()) = _fermions_Δm(scheme, bath, Nτ, t, Nt, δτ)
+Δm(bath::AbstractFermionicNormalBath; Nτ::Int, t::Real, Nt::Int,
+   δτ::Real = bath.β / Nτ, scheme::DiscretizationScheme = QuAPI(), kwargs...) =
+    _fermions_Δm(scheme, bath, Nτ, t, Nt, δτ; kwargs...)
 
 _fermions_Δm(::QuAPI, bath::AbstractFermionicNormalBath, Nτ::Int, t::Real, Nt::Int, δτ::Real) =
     fermionic_Δm(bath.spectrum, β=bath.β, μ=bath.μ, Nτ=Nτ, t=t, Nt=Nt, δτ=δτ)
-_fermions_Δm(::ExactEqualDistantKernel, bath::AbstractFermionicNormalBath, Nτ::Int, t::Real, Nt::Int, δτ::Real) =
-    error("未实现：混合轴严格核 exact_fermionic_Δm 已退役（2026-11-25 轴面收敛；恢复入口见 README todolist）")
+_fermions_Δm(s::ExactEqualDistantKernel, bath::AbstractFermionicNormalBath,
+             Nτ::Int, t::Real, Nt::Int, δτ::Real; backend::Symbol = :sparse) =
+    exact_fermionic_Δm(bath.spectrum;
+        β = bath.β, Nτ = Nτ, Nt = Nt, t = t, δτ = δτ, μ = bath.μ, gfsolver = s.solver, backend)[1]
