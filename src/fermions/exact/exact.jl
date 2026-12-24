@@ -1,4 +1,3 @@
-# Normal-fermion strict bath-only kernels: real, imaginary and L contours.
-# Thermal kernels retain the local bath graph and use batched sparse solves.
+# Normal-bath contour adapters. Gaussian engines are included at package scope.
 include("real.jl")
 include("thermal.jl")

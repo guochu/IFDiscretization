@@ -13,19 +13,18 @@ include("exact/exact.jl")
 `ExactEqualDistantKernel` 返回 `ExactImagCorrelationFunction`（实验恢复）。
 β、μ 从 bath 读取；严格路线要求有限 β>0 且 N*δτ=β。归一化标量由
 直接调用 `exact_fermionic_Δτ` 获取。
-严格路线可传 `backend=:sparse`（默认）或 `backend=:cycle`；QuAPI 不接受
-显式指定的 backend。
+严格路线通过 `ExactEqualDistantKernel(EDToulouseSolver(nbath; backend=:cycle))`
+选择后端，默认仍为 sparse。公开入口不接受单独的 backend 关键字。
 """
 Δτ(bath::AbstractFermionicNormalBath; N::Int, δτ::Real = bath.β / N,
-   scheme::DiscretizationScheme = QuAPI(), kwargs...) =
-    _fermions_Δτ(scheme, bath, N, δτ; kwargs...)
+   scheme::DiscretizationScheme = QuAPI()) =
+    _fermions_Δτ(scheme, bath, N, δτ)
 
 _fermions_Δτ(::QuAPI, bath::AbstractFermionicNormalBath, N::Int, δτ::Real) =
     fermionic_Δτ(bath.spectrum, β=bath.β, N=N, μ=bath.μ, δτ=δτ)
-_fermions_Δτ(s::ExactEqualDistantKernel, bath::AbstractFermionicNormalBath, N::Int, δτ::Real;
-             backend::Symbol = :sparse) =
+_fermions_Δτ(s::ExactEqualDistantKernel, bath::AbstractFermionicNormalBath, N::Int, δτ::Real) =
     exact_fermionic_Δτ(bath.spectrum;
-        β = bath.β, N = N, δτ = δτ, μ = bath.μ, gfsolver = s.solver, backend)[1]
+        β = bath.β, N = N, δτ = δτ, μ = bath.μ, gfsolver = s.solver)[1]
 
 """
     Δt(bath::AbstractFermionicNormalBath; N, t, scheme=QuAPI())
@@ -51,16 +50,15 @@ _fermions_Δt(s::ExactEqualDistantKernel, bath::AbstractFermionicNormalBath, N::
 `MixedCorrelationFunction`；`ExactEqualDistantKernel` 返回九块独立存储的
 `ExactMixedCorrelationFunction`（实验恢复）。直接调用 `exact_fermionic_Δm`
 同时返回自由浴归一化下的严格核标量。
-严格路线可传 `backend=:sparse`（默认）或 `backend=:cycle`；QuAPI 不接受
-显式指定的 backend。
+严格路线通过 solver 配置 sparse／cycle；公开入口不接受单独的 backend 关键字。
 """
 Δm(bath::AbstractFermionicNormalBath; Nτ::Int, t::Real, Nt::Int,
-   δτ::Real = bath.β / Nτ, scheme::DiscretizationScheme = QuAPI(), kwargs...) =
-    _fermions_Δm(scheme, bath, Nτ, t, Nt, δτ; kwargs...)
+   δτ::Real = bath.β / Nτ, scheme::DiscretizationScheme = QuAPI()) =
+    _fermions_Δm(scheme, bath, Nτ, t, Nt, δτ)
 
 _fermions_Δm(::QuAPI, bath::AbstractFermionicNormalBath, Nτ::Int, t::Real, Nt::Int, δτ::Real) =
     fermionic_Δm(bath.spectrum, β=bath.β, μ=bath.μ, Nτ=Nτ, t=t, Nt=Nt, δτ=δτ)
 _fermions_Δm(s::ExactEqualDistantKernel, bath::AbstractFermionicNormalBath,
-             Nτ::Int, t::Real, Nt::Int, δτ::Real; backend::Symbol = :sparse) =
+             Nτ::Int, t::Real, Nt::Int, δτ::Real) =
     exact_fermionic_Δm(bath.spectrum;
-        β = bath.β, Nτ = Nτ, Nt = Nt, t = t, δτ = δτ, μ = bath.μ, gfsolver = s.solver, backend)[1]
+        β = bath.β, Nτ = Nτ, Nt = Nt, t = t, δτ = δτ, μ = bath.μ, gfsolver = s.solver)[1]

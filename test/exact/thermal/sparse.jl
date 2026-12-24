@@ -1,3 +1,9 @@
+# Test-only adapter: physical normal-bath dual with a configurable solve batch.
+function thermal_test_sparse(gates, logZB; batch=64)
+    H, lb, phase = IFD._gaussian_sparse(gates, 1; batch)
+    IFD._normal_gaussian_dual(H, lb, phase, logZB)
+end
+
 # thermal/sparse.jl —— 强主元批量求解与低温核，对照 256 位独立浴图。
 @testset "费米热轮廓：稀疏后端" begin
     @testset "缩放、主元与批量求解" begin
@@ -8,8 +14,8 @@
             scales = n == 1 ? [1.0] : 10.0 .^ range(-2, 2; length=n)
             A = SparseArrays.spdiagm(0 => scales) * A
             R = randn(rng, ComplexF64, n, nr)
-            fac = IFD._thermal_factors(A)
-            X = IFD._thermal_sparse_solve(fac, R)
+            fac = IFD._gaussian_factors(A)
+            X = IFD._gaussian_sparse_solve(fac, R)
             @test norm(A * X - R) / norm(R) < 1e-11
             @test norm(X - Matrix(A) \ R) / norm(X) < 1e-11
         end
@@ -23,11 +29,11 @@
             Nt = mixed ? 2 : 0
             t = mixed ? 0.4 : 0.0
             bath = discretefermionicbath(E, weights; β)
-            es, ev = IFD._thermal_spectral_data(bath.spectrum, 0.0, IFD.EDToulouseSolver(4))
-            gates = vcat(fill(IFD._thermal_gate(ev, β / Nτ), Nτ),
-                         fill(IFD._thermal_gate(ev, 0.2im), Nt),
-                         fill(IFD._thermal_gate(ev, -0.2im), Nt))
-            lb = IFD._thermal_logZB(es, β)
+            es, ev = IFD._normal_spectral_data(bath.spectrum, 0.0, IFD.EDToulouseSolver(4))
+            gates = vcat(fill(IFD._gaussian_gate(ev, β / Nτ), Nτ),
+                         fill(IFD._gaussian_gate(ev, 0.2im), Nt),
+                         fill(IFD._gaussian_gate(ev, -0.2im), Nt))
+            lb = IFD._normal_logZB(es, β)
             ref, refnd = thermal_ref_precise(gates, lb)
             c, nd = mixed ? IFD.exact_fermionic_Δm(bath.spectrum; β, Nτ, Nt, t) :
                             IFD.exact_fermionic_Δτ(bath.spectrum; β, N=Nτ)
@@ -44,7 +50,7 @@
             end
             @test nd ≈ refnd rtol = 1e-10
             for batch in (1, 7, 64)
-                d, n = IFD._thermal_sparse(gates, lb; batch)
+                d, n = thermal_test_sparse(gates, lb; batch)
                 @test d ≈ ref rtol = 1e-10 atol = 1e-11
                 @test n ≈ refnd rtol = 1e-10
             end
@@ -53,7 +59,7 @@
 
     @testset "空浴、单门闭合与局部奇异浴块" begin
         for L in (1, 3)
-            d, n = IFD._thermal_sparse(fill(ones(ComplexF64, 1, 1), L), 0.0)
+            d, n = thermal_test_sparse(fill(ones(ComplexF64, 1, 1), L), 0.0)
             @test norm(d) < 1e-14
             @test n ≈ 1
         end
@@ -61,13 +67,13 @@
         h = ComplexF64[0 1; 1 0]
         for gates in ([exp(-0.4h)], [exp(-0.4h), u, Matrix(u')])
             ref, nref = thermal_ref_precise(gates, log(2.0))
-            d, n = IFD._thermal_sparse(gates, log(2.0))
+            d, n = thermal_test_sparse(gates, log(2.0))
             @test d ≈ ref atol = 1e-12
             @test n ≈ nref atol = 1e-12
         end
-        @test_throws ArgumentError IFD._thermal_sparse([ones(1, 1)], 0.0; batch=0)
-        @test_throws ArgumentError IFD._thermal_sparse(Matrix{ComplexF64}[], 0.0)
-        @test_throws ArgumentError IFD._thermal_sparse([ones(2, 2), ones(3, 3)], 0.0)
-        @test_throws ArgumentError IFD._thermal_sparse([fill(Inf, 2, 2)], 0.0)
+        @test_throws ArgumentError thermal_test_sparse([ones(1, 1)], 0.0; batch=0)
+        @test_throws ArgumentError thermal_test_sparse(Matrix{ComplexF64}[], 0.0)
+        @test_throws ArgumentError thermal_test_sparse([ones(2, 2), ones(3, 3)], 0.0)
+        @test_throws ArgumentError thermal_test_sparse([fill(Inf, 2, 2)], 0.0)
     end
 end

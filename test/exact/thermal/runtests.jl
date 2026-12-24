@@ -5,6 +5,8 @@ include("_references.jl")
 @testset "严格热轮廓核：imag / mixed" begin
     include("normal.jl")
     include("backends.jl")
+    include("solver.jl")
     include("sparse.jl")
     include("bcs_graph.jl")
+    include("bcs_backends.jl")
 end

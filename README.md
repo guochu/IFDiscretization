@@ -68,24 +68,68 @@ DiscretizationScheme
 └── ExactKernel                            # 严格核抽象族（类型层保留）
     └── ExactEqualDistantKernel(solver)    # 等距离散严格核
         └── solver::ToulouseSolver
-            ├── EDToulouseSolver(nbath)    # 本征路线（默认 EDToulouseSolver(64)）
+            ├── EDToulouseSolver(nbath; backend=:default)
             └── AnaToulouseSolver()        # 解析路线（扩展位，未实装）
 ```
 
-**分派面（2026-11-25 轴面收敛 + 同日 BCS 实时恢复）**：严格核仅存实轴——
-费米 `Δt(bF; N, t, scheme = ExactEqualDistantKernel())` 与 BCS
-`Δt(bC; N, t, scheme = ExactEqualDistantKernel())` 可用，其余轮廓/统计的
-Exact 路由抛「未实现」（退役面与恢复入口见文末 todolist）；实轴严格消费
-推荐 `exact_fermionic_Δt` / `exact_bcs_Δt` **直连调用**（返回 `(容器, normdelta)`
-元组，不经 scheme 分派）。
+严格核支持普通费米浴与 BCS 浴的实轴、纯虚时和 L 形轮廓，玻色严格核尚未实现。
+直接调用 `exact_fermionic_Δτ/Δt/Δm` 或 `exact_bcs_Δτ/Δt/Δm` 返回
+`(corr, normdelta)`；bath-first `Δτ/Δt/Δm` 返回 corr。
+
+消浴算法统一配置在 solver 中：
+
+```julia
+solver = EDToulouseSolver(64; backend=:cycle)
+scheme = ExactEqualDistantKernel(solver)
+corr = Δτ(bath; N=32, scheme)
+corr, normdelta = exact_fermionic_Δτ(bath.spectrum;
+    β=bath.β, μ=bath.μ, N=32, gfsolver=solver)
+```
+
+| 浴与轮廓 | 支持的 backend | `:default` 对应 |
+| --- | --- | --- |
+| 普通费米实轴、BCS 实轴 | `:formb`、`:cycle`、`:sparse` | `:formb` |
+| 普通费米纯虚时、L 形 | `:sparse`、`:cycle` | `:sparse` |
+| BCS 纯虚时、L 形 | `:sparse`、`:cycle` | `:sparse` |
+
+`EDToulouseSolver(64)` 等同于 `EDToulouseSolver(64; backend=:default)`，
+保持原有各轮廓默认算法。`:default` 是固定的入口映射，不会因温度或求解失败切换算法。
+不支持的浴／轮廓／backend 组合报 `ArgumentError`，不会忽略配置。
+热轮廓 cycle 递推在低温可能失准；sparse 使用强主元稀疏局部图求解。
+实轴 cycle / sparse 使用占据数归一化热边，支持 `β=0`、有限温度及 `β=Inf`，
+不构造可能溢出的浴 Gibbs 指数。实轴 cycle 只求解浴维数的闭合矩阵；
+sparse 保留所有浴切片，分批求解大稀疏系统。两者输出与 FormB 相同的
+物理粒子关联容器和 normdelta，可由同一个 GTEMPO 路径积分接口消费。
+两者共享 coherent 中间表示；其浴闭合矩阵或最终对偶矩阵奇异时可能失败。
+FormB 保留独立的反对称消元路线；算法选择不自动回退。
+热轮廓要求共同有限正 β，完整收缩给出 Z_tot/Z_B；实轴保留原有归一化与零温支持。
+
+严格核的公共 Gaussian 消浴代码位于 `src/exact/`：
+
+| 文件 | 职责 |
+|---|---|
+| `gaussian_cycle.jl` | 普通浴／BCS 共用的 cycle 递推与闭合求解 |
+| `gaussian_sparse.jl` | 共用的浴图装配、主元分解和批量稀疏求解 |
+| `gaussian_dual.jl` | coherent 核转为普通浴及 BCS 物理粒子通道 |
+| `gaussian_baths.jl` | 谱验证、单粒子 Hamiltonian 与传播门 |
+
+普通浴和 BCS 的实时适配分别放在 `fermions/exact/real.jl` 与 `bcs/exact/realtime.jl`，
+组织实轴门序列和归一化浴初态边界；各自的 `thermal.jl` 组织纯虚时／L 形门序列、
+配分函数修正及容器适配。各轮廓共用上述消浴核心。实时共用参数检查位于
+`exactif_util.jl`，时间顺序到分支块的容器适配位于 `exactcorrstorages/strictreal.jl`。
+热轮廓的迹边界合并首尾浴切片；实轴归一化初态边界
+保留独立的首尾浴切片，以支持零温。BCS 热轮廓也可通过 solver 选择 cycle；默认仍为 sparse。
+
+backend 仅通过 solver 配置。`exact_*`、bath-first 和 GTEMPO 核构造入口
+不接受独立的 `backend=` 关键字，旧调用应迁移至上述 solver 写法。
 
 ## 输出容器
 
-| 轮廓 | 冻结核（`QuAPI()`） | 严格核（实轴） |
+| 轮廓 | 冻结核（`QuAPI()`） | 严格核（普通费米／BCS） |
 |---|---|---|
-| `Δτ` | `ImagCorrelationFunction{Fermion/Boson}` | 退役 |
+| `Δτ` | `ImagCorrelationFunction{Fermion/Boson}` | `ExactImagCorrelationFunction{Fermion}`；BCS 为四通道包装 |
 | `Δt` | `RealCorrelationFunction{Fermion/Boson, A}` | 费米 `ExactRealCorrelationFunction{Fermion}`、BCS `BCSCorrelationFunction{ExactRealCorrelationFunction{Fermion}}`（直连同返回 normdelta） |
-| `Δm` | `MixedCorrelationFunction{Fermion/Boson, A}` | 退役 |
+| `Δm` | `MixedCorrelationFunction{Fermion/Boson, A}` | `ExactMixedCorrelationFunction{Fermion}`；BCS 为四通道包装 |
 
 容器首参数 = 粒子类型 `P`（`Fermion`/`Boson`，自 ImpurityModelBase 再导出，
 `particletype` 查询；2026-12-04 statistics-parameter plan）。**符号契约**：
@@ -136,7 +180,7 @@ Exact 路由抛「未实现」（退役面与恢复入口见文末 todolist）�
 - 虚轴（`exact_fermionic_Δτ`）与混合轴（`exact_fermionic_Δm`）严格核已退役
   （2026-11-25 轴面收敛）——契约与金标准见文末 todolist。
 
-## BCS 严格核（实时；粒子字典；虚/混轴退役）
+## BCS 严格核（实时；粒子字典）
 
 `exact_bcs_Δt`（粒子字典 FormB 链，2026-11-26 换代；前身 = 2026-11-25 的 Nambu
 翻倍链，经用户裁决退役 @ git 82a2368）——**消费契约 = 冻结核字面放置语义**
@@ -170,8 +214,8 @@ Z≡1、n̄↑、n̄↓、⟨d↓d↑⟩、⟨d†↑d†↓⟩ == 多模 Fock E
 费米核（谱 ε）逐位、`ud = du ≡ 0`、normdelta = 费米 normdelta²；V→0 极限
 核平凡、ν→1。**低温 / 零温证书**（lowtemp_realtime.jl）：β = Inf 与 β = 1e6 下同一套世界线
 消费 == Fock ED；`_bcs_pair_edge` 对 `_bcs_pair_gibbs` 的逐对比值。
-`exact_bcs_Δτ/Δm` 仍退役（2026-11-25 轴面收敛）——统一入口的
-Exact 路由抛「未实现」。BCS 的 QuAPI 冻结核路线（`bcs_Δτ/Δt/Δm` +
+`exact_bcs_Δτ/Δm` 已恢复为有限正 β 的严格热轮廓核，支持 sparse / cycle；
+用法和边界见上文「严格核」说明。BCS 的 QuAPI 冻结核路线（`bcs_Δτ/Δt/Δm` +
 `Δτ/Δt/Δm(bath; scheme=QuAPI())`）**不受影响**。
 
 ## GaussianStates 扩展（ext/）
@@ -255,7 +299,7 @@ scheme 类型层（`ExactKernel`/`ExactEqualDistantKernel`）保留为恢复挂�
       设计，非费米四块的直接推广）、块结构求解、金标准；玻色无 Nambu 结构、
       严格性机制（每模位移型闭式 vs 费米 Schur）不同，不能照搬费米机器）。
       恢复前置 = 玻色装配级契约设计 + 消费面立项。
-- [ ] **BCS 严格核族 `exact_bcs_Δτ/Δt/Δm`**：实时轴 Δt = 粒子字典 FormB 链
+- [x] **BCS 严格核族 `exact_bcs_Δτ/Δt/Δm`**：实时轴 Δt = 粒子字典 FormB 链
       `exact_bcs_Δt`（2026-11-26 换代；消费契约 = 冻结核字面放置语义 = GTEMPO
       AnomalousPairing 四键消费；前身 = 2026-11-25 Nambu 翻倍链（↓ 味 = 空穴
       模式 X，只可按 X 契约消费），经用户裁决退役 @ git 82a2368；计划 =
@@ -265,8 +309,8 @@ scheme 类型层（`ExactKernel`/`ExactEqualDistantKernel`）保留为恢复挂�
       raw 闭式 = 测试参照 helper `_bcs_raw_reference.jl`、16 维 ED 工厂
       `_bcs_ed_utils.jl`。**下游**：GTEMPO 侧 BCS 严格核 blockification +
       `exactif_bcs_pipeline`（2026-11-26 同批接线；2026-12-04 起核块零符号
-      直读——统计/Keldysh 相对号在 IFD 装配期收编）。Δτ/Δm 仍退役，恢复前置
-      不变（虚轴消费机器立项）。
+      直读——统计/Keldysh 相对号在 IFD 装配期收编）。Δτ/Δm 已恢复；
+      当前热轮廓支持 sparse / cycle，四通道及 GTEMPO 消费由独立 Fock ED 回归覆盖。
 
 **其余已知状态**
 
