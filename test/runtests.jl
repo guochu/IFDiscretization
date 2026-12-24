@@ -96,6 +96,8 @@ include("exact/_bcs_ed_chain.jl")
 include("exact/_bcs_physical_ref.jl")
 include("exact/fermionic_realtime.jl")
 include("exact/bcs_realtime.jl")
+include("exact/realtime_backends.jl")
+include("exact/gaussian_shared.jl")
 include("exact/bcs_thermal.jl")
 include("exact/thermal/runtests.jl")
 ### 低温 / 零温（2026-12-12 IFD 热边配平）：β = Inf（真空浴、含占据模 / 占据对）与大 β 下

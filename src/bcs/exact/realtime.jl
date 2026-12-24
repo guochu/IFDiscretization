@@ -143,6 +143,25 @@ function _bcs_pair_edge(ε::Real, Δ::Number, β::Real)
     return (s2=a / N, corner=t / N, vout=g41 / N, win=-g14 / N, f=N^2 / (a * (a + g44 + 2t)))
 end
 
+# cycle / sparse: real-contour schedule and normalized bath-state boundary.
+function _bcs_realtime_backend(f; β, N, t, Δ, μ, gfsolver, backend)
+    _realtime_validate(β,N,t)
+    es,ev = _bcs_spectral_data(f,Δ,μ,gfsolver)
+    K = length(es)
+    K > 0 || throw(ArgumentError("bath spectrum has zero integral"))
+    u = _gaussian_gate(ev,im*t/N)
+    gates = vcat(fill(u,N),fill(Matrix(u'),N))
+    bath = eigen(Hermitian([diagm(es) Δ*Matrix{ComplexF64}(I,K,K);
+                            conj(Δ)*Matrix{ComplexF64}(I,K,K) -diagm(es)]))
+    n = bath.vectors * Diagonal(fermidirac.(Float64(β),bath.values)) * bath.vectors'
+    nbar = bath.vectors * Diagonal(fermidirac.(Float64(β),.-bath.values)) * bath.vectors'
+    H,la,phase = _gaussian_coherent(gates, 2, backend; boundary=(left=nbar, right=n))
+    # Forward/backward PH constant phases cancel. The seam already includes ZB.
+    channels,nd = _bcs_gaussian_dual(H,la,phase,0.0)
+    uu,ud,du,dd = map(d -> _realtime_container(d,N),channels)
+    return BCSCorrelationFunction(;uu,ud,du,dd),nd
+end
+
 """
     exact_bcs_Δt(f; β, N, t, Δ=0, μ=0, gfsolver=EDToulouseSolver(64))
         -> (BCSCorrelationFunction{ExactRealCorrelationFunction{Fermion}}, normdelta)
@@ -181,6 +200,14 @@ BCS（超导）浴严格 IF 核（实时 Keldysh 轮廓）——**纯耦合项�
    **不得**再乘接口分辨率反测度（compact 标定 `counter_c = +1` 已随裸核
    契约退役）。
 
+# 后端
+通过 `EDToulouseSolver(nbath; backend=:cycle)` 选择消浴算法；
+可选 `:formb`、`:cycle` 和 `:sparse`，默认 FormB。
+cycle / sparse 在内部使用下自旋粒子—空穴变量消浴，再转换回本接口的
+物理粒子四通道；消费者不需要改变。两者使用占据数归一化热边，支持
+β=0/Inf，分别进行小矩阵闭合递推和大稀疏图求解；中间闭合或对偶矩阵
+奇异时可能失败，不自动回退。以下构造与温度范围细节描述 FormB 路线。
+
 # 构造（粒子字典 FormB 链，文件头注）
 接口槽 8N（每 cell 每支 4 槽 × 味 × (out,in)）+ 浴块（2N+1 个轮廓位置 × 4K 腿）
 经 cell Gaussian 重叠缝合、热边（Gibbs double overlap 二次部分）进浴块；
@@ -206,6 +233,8 @@ Z_B = ∏(1+r)² 更早溢出（β·Σ_{ε<0}|ε| ≳ 355），β = Inf 时 NaN�
 function exact_bcs_Δt(f::AbstractBoundedFunction; β::Real, N::Int, t::Real,
                       Δ::Number=0, μ::Real=0,
                       gfsolver::ToulouseSolver=EDToulouseSolver(64))
+    backend = _exact_backend(gfsolver, :formb, (:formb, :cycle, :sparse), :exact_bcs_Δt)
+    backend === :formb || return _bcs_realtime_backend(f; β, N, t, Δ, μ, gfsolver, backend)
     N >= 1 || throw(ArgumentError("N ≥ 1（got N = $N）"))
     (isnan(β) || β >= 0) || throw(ArgumentError("β 须为非负数或 Inf（零温），got β = $β"))
     εs, Vs = _bcs_modes(f; μ=μ, gfsolver=gfsolver)

@@ -33,13 +33,13 @@
         Nt = mixed ? 2 : 0
         Δ = 0.3 + 0.2im
         bath = discretebcsbath([-0.4, 0.7], [0.03, 0.05]; β, Δ)
-        es, ev = IFD._bcs_thermal_data(bath.spectrum, Δ, 0.0, IFD.EDToulouseSolver(2))
-        gates = vcat(fill(IFD._thermal_gate(ev, β / Nτ), Nτ),
-                     fill(IFD._thermal_gate(ev, 0.2im), Nt),
-                     fill(IFD._thermal_gate(ev, -0.2im), Nt))
+        es, ev = IFD._bcs_spectral_data(bath.spectrum, Δ, 0.0, IFD.EDToulouseSolver(2))
+        gates = vcat(fill(IFD._gaussian_gate(ev, β / Nτ), Nτ),
+                     fill(IFD._gaussian_gate(ev, 0.2im), Nt),
+                     fill(IFD._gaussian_gate(ev, -0.2im), Nt))
         Hr, br = thermal_ref_bcs_coherent(gates)
         for batch in (1, 7, 64)
-            H, lb, phase = IFD._bcs_thermal_coherent(gates; batch)
+            H, lb, phase = IFD._gaussian_sparse(gates, 2; batch)
             @test H ≈ ComplexF64.(Hr) rtol = 1e-11 atol = 1e-11
             @test phase * exp(lb) ≈ ComplexF64(br) rtol = 1e-11
         end

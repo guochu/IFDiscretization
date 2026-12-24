@@ -32,6 +32,20 @@ function _fermion_partition_ratio(Bprod::AbstractMatrix, εs::AbstractVector{<:R
     return real(det(Diagonal(nbar) + sq * (Bprod' * Bprod) * sq))
 end
 
+# cycle / sparse: real-contour schedule and normalized bath-state boundary.
+function _normal_realtime_backend(f; β, N, t, μ, gfsolver, backend)
+    _realtime_validate(β,N,t)
+    es,ev = _normal_spectral_data(f,μ,gfsolver)
+    isempty(es) && throw(ArgumentError("bath spectrum has zero integral"))
+    u = _gaussian_gate(ev,im*t/N)
+    gates = vcat(fill(u,N),fill(Matrix(u'),N))
+    n = Matrix{ComplexF64}(Diagonal(fermidirac.(Float64(β),es)))
+    nbar = Matrix{ComplexF64}(Diagonal(fermidirac.(Float64(β),.-es)))
+    H,la,phase = _gaussian_coherent(gates, 1, backend; boundary=(left=nbar, right=n))
+    d,nd = _normal_gaussian_dual(H,la,phase,0.0)
+    return _realtime_container(d,N),nd
+end
+
 """
     exact_fermionic_Δt(f; β, N, t, μ=0, gfsolver=EDToulouseSolver(64))
         -> (ExactRealCorrelationFunction, normdelta)
@@ -59,6 +73,13 @@ end
    debug/kernel_measure_subtraction/probe_bare.jl：残差 δt³ 幂律）。消费者
    **不得**再乘接口分辨率反测度（counter_c ±1 均错——2026-11-22 的 compact
    标定 `counter_c = +1` 随本裸核契约退役）。
+
+# 后端
+通过 `EDToulouseSolver(nbath; backend=:cycle)` 选择消浴算法；
+可选 `:formb`、`:cycle` 和 `:sparse`。
+`:default` 保持 FormB。cycle 递推归一化热边并解浴维数闭合矩阵；sparse
+在同一占据数热边局部图上进行强主元稀疏求解。均返回相同的裸核与标量。
+新后端支持 β=0/Inf；闭合矩阵或对偶矩阵奇异时可能失败，不自动回退。
 
 # 构造（形态 B / FormB 消元；块三对角 + 角块结构化装配）
 接口槽（c = 1..N × 支 × (bar, eta)）+ bath 配对（trace_final + forward(N) +
@@ -101,6 +122,8 @@ NaN）。金标准 = test/exact/lowtemp_realtime.jl。
 """
 function exact_fermionic_Δt(f::AbstractBoundedFunction; β::Real, N::Int, t::Real,
                             μ::Real=0, gfsolver::ToulouseSolver=EDToulouseSolver(64))
+    backend = _exact_backend(gfsolver, :formb, (:formb, :cycle, :sparse), :exact_fermionic_Δt)
+    backend === :formb || return _normal_realtime_backend(f; β, N, t, μ, gfsolver, backend)
     N >= 1 || throw(ArgumentError("N ≥ 1（got N = $N）"))
     (isnan(β) || β >= 0) || throw(ArgumentError("β 须为非负数或 Inf（零温），got β = $β"))
     M = _nbath(gfsolver)

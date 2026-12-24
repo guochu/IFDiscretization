@@ -1,5 +1,5 @@
 # =============================================================================
-# exactif_util.jl —— FormB（形态 B）消元原语（实轴严格核族共享，内部符号）
+# exactif_util.jl —— 实轴严格核共用工具与 FormB（形态 B）消元原语（内部符号）
 #
 # 费米（fermions/exact/real.jl）与 BCS（bcs/exact/realtime.jl）两处的共享底层：
 # 反对称占位 / Q kernel 缝合 / 数值 Pfaffian / 谱离散，以及 Gaussian cell 重叠闭式
@@ -9,6 +9,13 @@
 #   - 费米实时：test/exact/fermionic_realtime.jl
 #   - BCS 实时：test/exact/bcs_realtime.jl
 # =============================================================================
+
+# Shared validation for normal / BCS Gaussian real-contour adapters.
+function _realtime_validate(β, N, t)
+    N >= 1 || throw(ArgumentError("N must be positive"))
+    β >= 0 || throw(ArgumentError("β must be nonnegative or Inf"))
+    isfinite(t) || throw(ArgumentError("real contour length must be finite"))
+end
 
 # ---------------- Keldysh 内嵌约定（2026-12-04 statistics-parameter plan §3.4） ----------------
 

@@ -8,11 +8,11 @@
         U = exp(-im * dt * h)
         T = exp(-β / N * h)
         for gates in (fill(T, N), vcat(fill(T, N), fill(U, N), fill(Matrix(U'), N)))
-            H, lb, p = IFD._thermal_raw_cycle(gates)
+            H, lb, p = IFD._gaussian_cycle(gates, 1)
             Hr, c = thermal_ref_dense(gates)
             @test H ≈ Hr atol = 1e-12
             @test p * exp(lb) ≈ c atol = 1e-12
-            d, nd = IFD._thermal_dual(H, lb, p, 0.0)
+            d, nd = IFD._normal_gaussian_dual(H, lb, p, 0.0)
             @test d ≈ I - inv(Hr) atol = 1e-12
             @test nd ≈ c * det(Hr) atol = 1e-11
         end
@@ -20,8 +20,8 @@
         # 实轴字典锚：公开谱存 |V|²；反向支从轮廓顺序恢复物理步号。
         gates = vcat(fill(U, N), fill(Matrix(U'), N))
         R = diagm(exp.(-β * E))
-        H, lb, p = IFD._thermal_raw_cycle(gates; seam=R)
-        d, nd = IFD._thermal_dual(H, lb, p, IFD._thermal_logZB(E, β))
+        H, lb, p = IFD._gaussian_cycle(gates, 1; boundary=(left=Matrix{ComplexF64}(I, length(E), length(E)), right=R))
+        d, nd = IFD._normal_gaussian_dual(H, lb, p, IFD._normal_logZB(E, β))
         bath = discretefermionicbath(E, abs2.(V); β)
         c, refnd = IFD.exact_fermionic_Δt(bath.spectrum; β, N, t=N * dt)
         perm = vcat(1:N, 2N:-1:N+1)
@@ -36,7 +36,7 @@
     h = ComplexF64[0 1; 1 0]
     u = exp(-im * pi / 2 * h)
     gates = [exp(-0.4 * h), u, Matrix(u')]
-    H, lb, p = IFD._thermal_raw_cycle(gates)
+    H, lb, p = IFD._gaussian_cycle(gates, 1)
     Hr, c = thermal_ref_dense(gates)
     @test H ≈ Hr atol = 1e-12
     @test p * exp(lb) ≈ c atol = 1e-12

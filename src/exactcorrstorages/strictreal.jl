@@ -56,3 +56,11 @@ Base.:(==)(x::ExactRealCorrelationFunction, y::ExactRealCorrelationFunction) =
 Base.isapprox(x::ExactRealCorrelationFunction, y::ExactRealCorrelationFunction; kwargs...) =
     isapprox(x.G₊₊, y.G₊₊; kwargs...) && isapprox(x.G₊₋, y.G₊₋; kwargs...) &&
     isapprox(x.G₋₊, y.G₋₊; kwargs...) && isapprox(x.G₋₋, y.G₋₋; kwargs...)
+
+# Gaussian adapters supply branch signs already; only restore backward time order.
+function _realtime_container(d, N)
+    plus = 1:N
+    minus = 2N:-1:N+1
+    return ExactRealCorrelationFunction{Fermion}(
+        d[plus,plus],d[plus,minus],d[minus,plus],d[minus,minus])
+end
