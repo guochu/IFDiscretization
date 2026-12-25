@@ -18,9 +18,11 @@
 #               bcs_thermal.jl 覆盖有限正 β 的 BCS 虚／混合轴严格核与普通浴退化；
 #               玻色严格路线仍由 scheme 分派 testset 钉住「未实现」行为
 #   - osee.jl   GaussianStates 扩展的 corr→系数态 OSEE 测试（purify/解析锚；
-#               稠密张量锚段留在 QuAPI/test/osee.jl）。默认环境（@v1.10）
-#               dev 了 GaussianStates 时经 `julia --project=. test/runtests.jl`
-#               生效；Pkg.test 隔离环境自动跳过
+#               稠密张量锚段留在 QuAPI/test/osee.jl）。GaussianStates 经
+#               test/Project.toml + test/Manifest.toml（dev ../../GaussianStates）
+#               进 Pkg.test 沙盒，全量套件含 osee；`julia --project=.
+#               test/runtests.jl`（@v1.10 dev 亦可用）同跑。下方探测保留兜底：
+#               test/Manifest 的 path 失效时降级跳过而非整窗报错
 #   - 末尾两个 testset 为 IFDiscretization 特有：scheme 分派（rev 4 bath-first）、
 #               基础设施
 # 不移植（2026-11-01 裁决）：

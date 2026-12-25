@@ -222,7 +222,8 @@ normdelta = 费米 normdelta²；V→0 极限核平凡、normdelta→1。
 （OSEE 熵割约定见扩展头注）。ifmatrix 稠密装配层已从包核心删除，其机器
 （稠密装配等，全轮廓 raw 直构）由本扩展自携；`test/osee.jl` 经
 `Base.get_extension(IFDiscretization, :IFDiscretizationGaussianStatesExt)`
-消费。注意：扩展加载失败会被测试门静默降级——改扩展后须显式跑 osee。
+消费。测试门（runtests.jl 的探测）只作兜底：正常情况下 osee 已随全量套件
+运行（见「测试」节），仅 test/Manifest 的 dev path 失效时才降级跳过。
 
 ## 测试
 
@@ -230,7 +231,11 @@ normdelta = 费米 normdelta²；V→0 极限核平凡、normdelta→1。
 test/api/        关联函数 API（语义/约定 + spinboson ED 对拍 + Grassmann-Pfaffian 装配语义；
                  末尾的 imagtime / realtime / bcs 含无穷温窗 infinite_Δτ/Δt：QuAPI 六个 testset 移植 +
                  帽绑定 cache ≡ 有限核前缀逐位、虚轴只收零温浴、InfiniteTEMPO 消费面等钉）
-test/osee.jl     GaussianStates 扩展（corr → 系数态 OSEE；无 GaussianStates 跳过）
+test/osee.jl     GaussianStates 扩展（corr → 系数态 OSEE）；经 test/Project.toml +
+                 test/Manifest.toml 进 Pkg.test 沙盒，全量套件必含此节
+                 （test/Manifest 只登记母依赖图之外的 dev 包，与母图重名会
+                 触发沙盒合并报错；GaussianStates 的 LinearAlgebra 以
+                 weakdeps 表声明——stdlib 无需 manifest 条目）
 test/quapi/      冻结核自由模型阶数断言 + 存档逐字节回归（18+1 CSV × orders 1/2）
 test/exact/      实轴严格核金标准：fermionic_realtime.jl（费米严格核契约 +
                  uniform 核世界线消费证书）与 bcs_realtime.jl（BCS 粒子字典核：
@@ -246,11 +251,12 @@ test/exact/      实轴严格核金标准：fermionic_realtime.jl（费米严格
                  分派 testset 钉住
 ```
 
-全量：`julia --project=. test/runtests.jl`（当前 14594 绿，单线程约 16–18 分钟——无穷温窗
+全量：`julia --project=. test/runtests.jl` 或 `Pkg.test()`（当前 20191 绿，单线程约 21 分钟——无穷温窗
 的移植测试占其中约 7 分钟，QuAPI 原参数的 `infinite fermionic Δt`（窗口 t = 100 ⟹ 1001 lag）
 一个就 3 分钟；低温 / 零温金标准 lowtemp_realtime.jl 占 1739 项；勿加 `-t`、并设
 `OPENBLAS_NUM_THREADS=1`（否则 BLAS 自己开线程，2026-12-12 实测反而拖到 30 分钟）、勿与其它
-julia 进程并行）。
+julia 进程并行）。`Pkg.test()` 的测试环境来自 test/Project.toml + test/Manifest.toml
+（GaussianStates dev path；机制与维护规则见 test/Manifest.toml 头注）。
 
 文档（Documenter，镜像 QuAPI 体系）：`julia --project=docs docs/make.jl`
 构建到 docs/build/（KaTeX 本地自托管，file:// 可读）；
