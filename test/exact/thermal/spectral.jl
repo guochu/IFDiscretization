@@ -123,13 +123,26 @@
         end
     end
 
-    # ---- 低温守卫与门不正定守卫（trace 分支；实时分支与混合轴不受影响的部分见 solver.jl） ----
-    @testset "守卫：混合轴低温 :cycle 抛 ArgumentError；δτ 过大门不正定报错" begin
+    # ---- 混合轴谱-实分解（L 形 :cycle 的低温稳定分支，2026-12-25 落地）----
+    # 验证门（IFD plan/exact-cycle-low-temperature-plan.md §5.3）在 debug/ 探针里对
+    # 512/1024 位独立参照过门（rel(H) ≤ 6e-14、rel(nd) ≤ 6.1e-13）；此处以 :global
+    # 互检钉回归。门不正定守卫（δτ 过大）保留。
+    @testset "混合轴谱-实分解：:cycle vs :global ≤ 1e-12；δτ 过大门不正定报错" begin
         β = 64.0
         f = semicircular(1.0)
-        # 纯虚时不再受限（谱接缝接管），但混合轴（门非均匀）仍走通用递推 + 守卫
-        @test_throws ArgumentError exact_fermionic_Δm(f; β, Nτ=16, Nt=2, t=0.4,
-                                                      gfsolver=EDToulouseSolver(8; backend=:cycle))
+        for (Nt, tv) in ((2, 0.4), (1, 0.8)), Δ in (nothing, 0.3 + 0.2im)
+            exact = Δ === nothing ? exact_fermionic_Δm : exact_bcs_Δm
+            extra = Δ === nothing ? (;) : (; Δ)
+            gl, gn = exact(f; β, Nτ=16, Nt, t=tv, extra..., gfsolver=EDToulouseSolver(8; backend=:global))
+            cy, cn = exact(f; β, Nτ=16, Nt, t=tv, extra..., gfsolver=EDToulouseSolver(8; backend=:cycle))
+            @test cn ≈ gn atol=1e-12 rtol=1e-12
+            fields = Δ === nothing ? (nothing,) : (:uu, :dd, :ud, :du)
+            for field in fields, a in (:τ, :+, :-), b in (:τ, :+, :-)
+                x = field === nothing ? cy : getproperty(cy, field)
+                g = field === nothing ? gl : getproperty(gl, field)
+                @test IFD.branch(x, a, b) ≈ IFD.branch(g, a, b) atol=1e-12 rtol=1e-12
+            end
+        end
         # 门不正定：δτ·Λ 大到 Float64 门出现非正本征值（探针 debug/thermal_cycle_lowtemp：
         # E4/W4 谱在 δτ = 32 时 B 有 −1.8e-5 的本征值）
         E4 = [-0.8, -0.25, 0.35, 0.9]
@@ -140,7 +153,7 @@
         ev = eigen(Hermitian(h))
         gates = fill(IFD._gaussian_gate(ev, 32.0), 16)
         @test_throws ArgumentError IFD._gaussian_coherent(gates, 1, :cycle)
-        # :global 不受守卫影响（同一点上可用）
+        # :global 不受影响（同一点上可用）
         H, lb, ph = IFD._gaussian_coherent(gates, 1, :global)
         @test all(isfinite, H)
     end

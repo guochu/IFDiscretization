@@ -80,6 +80,7 @@ include("exactcorrstorages/exactcorrstorages.jl")
 # Contour-independent ordinary Gaussian bath elimination (normal and BCS PH).
 include("exact/gaussian_cycle.jl")
 include("exact/gaussian_spectral.jl")   # 均匀虚时轮廓的谱接缝（:cycle 的低温稳定分支）
+include("exact/gaussian_mixed_stable.jl") # L 形轮廓的谱-实分解（:cycle 的低温稳定分支）
 include("exact/gaussian_sparse.jl")
 include("exact/gaussian_dual.jl")
 include("exact/gaussian_baths.jl")

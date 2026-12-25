@@ -39,8 +39,8 @@ end
 
 The four channels have the same physical-particle meaning as `exact_bcs_Δt`.
 `Nt=0,t=0` returns the imaginary-time result with the same solver backend.
-Supports `:global` (default) and `:cycle`; the mixed contour keeps the
-guarded low-temperature recurrence of `:cycle`. No independent impurity ρ₀.
+Supports `:global` (default) and `:cycle` — on thermal contours `:cycle`
+routes through low-temperature-stable closed forms. No independent impurity ρ₀.
 """
 function exact_bcs_Δm(f::AbstractBoundedFunction; β::Real, Nτ::Int, Nt::Int, t::Real,
         δτ::Real=β/Nτ, Δ::Number=0, μ::Real=0,

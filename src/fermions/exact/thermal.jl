@@ -31,8 +31,9 @@ end
 Chronological gates are τ ascending, + ascending, - descending, a cyclic
 rotation of 0→t→0→-iβ. Nt=0,t=0 returns the imaginary-time result.
 The solver's `backend=:global` (default) and `backend=:cycle` select the
-elimination engine; on the reduced imaginary-time contour `:cycle` uses the
-spectral seam, while the mixed contour keeps the guarded recurrence.
+elimination engine; on thermal contours `:cycle` routes through
+low-temperature-stable closed forms (spectral seam / spectral–real
+decomposition).
 """
 function exact_fermionic_Δm(f::AbstractBoundedFunction;
                              β::Real, Nτ::Int, Nt::Int, t::Real,

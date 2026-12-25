@@ -40,9 +40,10 @@ function _gaussian_cycle(gates, m; boundary=nothing)
     all(isfinite, A) || throw(ArgumentError("nonfinite bath product; lower contour length"))
     if boundary === nothing && log(maximum(abs, P)) > 15
         # Low-temperature guard (D6 threshold 15): on thermal contours the seam
-        # product spans exp(±beta*max|eps|); past this point the seam solve and
-        # the second sweep amplify roundoff catastrophically. Real contours use
-        # an occupation-normalized seam and are exempt.
+        # product spans exp(±beta*max|eps|). Unreachable from the contour
+        # entries since 2026-12-25 (uniform thermal contours route to the
+        # spectral seam, L contours to the spectral/real decomposition); kept
+        # as a backstop for direct internal calls with non-conforming gates.
         throw(ArgumentError(
             "cycle elimination: seam product log max|P| > 15 (low temperature); " *
             "use backend=:global"))
@@ -72,12 +73,38 @@ end
 function _gaussian_coherent(gates, m, backend; boundary=nothing, batch::Int=64)
     backend === :cycle || backend === :global ||
         throw(ArgumentError("unsupported Gaussian backend $backend"))
-    if backend === :cycle && boundary === nothing && !isempty(gates) &&
-       (u = first(gates); all(g -> g == u, gates))
-        # Uniform thermal contour: spectral seam (stable at any β).
-        return _gaussian_spectral(gates, m)
+    if backend === :cycle && boundary === nothing && !isempty(gates)
+        if (u = first(gates); all(g -> g == u, gates))
+            # Uniform thermal contour: spectral seam (stable at any β).
+            return _gaussian_spectral(gates, m)
+        elseif _mixed_gate_pattern(gates, m)
+            # L-contour [imag ×N][fwd ×Nt][bwd ×Nt]: spectral/real decomposition
+            # (stable at any β).
+            return _gaussian_mixed_stable(gates, m)
+        end
     elseif backend === :cycle
+        # Real contours and non-conforming thermal schedules: plain recurrence;
+        # its trace-seam low-temperature guard is the backstop (unreachable
+        # from the contour entries, which take the two routes above).
         return _gaussian_cycle(gates, m; boundary)
     end
     return _gaussian_sparse(gates, m; boundary, batch)
+end
+
+"门序列是否具有 L 形结构 [imag ×N][fwd ×Nt][bwd ×Nt]（fwd 全同、bwd 全同且
+bwd 浴块 = fwd 浴块的逐元伴随）。"
+function _mixed_gate_pattern(gates, m)
+    L = length(gates)
+    L >= 3 || return false
+    u = first(gates)
+    N = 1
+    while N < L && gates[N+1] == u
+        N += 1
+    end
+    N < L || return false
+    (L - N) % 2 == 0 || return false
+    Nt = (L - N) ÷ 2
+    all(g -> g == gates[N+1], gates[N+1:N+Nt]) || return false
+    all(g -> g == gates[L], gates[N+Nt+1:L]) || return false
+    return gates[L][m+1:end, m+1:end] == adjoint(gates[N+1][m+1:end, m+1:end])
 end
