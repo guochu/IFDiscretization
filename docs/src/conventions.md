@@ -143,7 +143,7 @@ BCS（超导）浴的 IF 指数是**有向 Wick 形式**（注意 ↓↓ 正常�
   greater/``0^+`` 侧。四块语义：`(1,1)=uu`、`(2,2)=dd`、`(1,2)=ud`、
   `(2,1)=du`。该 raw 收缩自 2026-11-25 起只作测试参照
   （`test/exact/_bcs_raw_reference.jl`，== Fock ED）。
-- 现行严格 BCS 核 `exact_bcs_Δt`（粒子字典 FormB 链，2026-11-26 换代）沿用
+- 现行严格 BCS 核 `exact_bcs_Δt`（粒子字典，2026-11-26 换代）沿用
   `BCSCorrelationFunction` 四字段，**消费语义与上式冻结核指数的字面放置完全一致**
   （= GTEMPO AnomalousPairing 四键消费：两味皆物理粒子；`ud` = (ā↑,ā↓) 反常
   对产生、`du` = (a↓,a↑) 反常对湮灭；`dd` = ā↓Δ↓↓a↓ 系数——Δ=0 时与 `uu` 同

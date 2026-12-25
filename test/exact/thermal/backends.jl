@@ -20,7 +20,7 @@
             inds[:+] = collect(Nτ+1:Nτ+Nt)
             inds[:-] = collect(Nτ+2Nt:-1:Nτ+Nt+1)
         end
-        for backend in (:sparse, :cycle)
+        for backend in (:global, :cycle)
             selected = IFD.ExactEqualDistantKernel(IFD.EDToulouseSolver(4; backend))
             if Nt == 0
                 corr, nd = IFD.exact_fermionic_Δτ(bath.spectrum;
@@ -53,7 +53,7 @@
         end
         @test_throws MethodError IFD.exact_fermionic_Δτ(bath.spectrum; β, N=3, backend=:bogus)
         @test_throws MethodError IFD.Δτ(bath; N=3, scheme, backend=:bogus)
-        for backend in (:sparse, :cycle, :bogus)
+        for backend in (:global, :cycle, :bogus)
             @test_throws MethodError IFD.Δτ(bath; N=3, backend)
             @test_throws MethodError IFD.Δm(bath; Nτ=3, Nt=2, t=0.4, backend)
         end

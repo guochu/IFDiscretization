@@ -88,7 +88,7 @@ corr = BCSCorrelationFunction(infinite_Δτ(bcsvacuum(f; Δ = 0.5); δτ = 0.01)
 
 `scheme` 关键字选择核技术；bath 统计决定走哪个实现（两层分派）。
 **2026-11-25 轴面收敛**：严格核分派面 = 实轴 `Δt`（费米 + BCS；BCS 2026-11-26
-换代为粒子字典 FormB 链）；其余轮廓/统计的 Exact 路由抛「未实现」（恢复入口见
+换代为粒子字典）；其余轮廓/统计的 Exact 路由抛「未实现」（恢复入口见
 包 README todolist）：
 
 ```julia
@@ -131,7 +131,7 @@ kern, ndlt = IFD.exact_fermionic_Δt_cells(f; β = 2.0, cells = fill(0.05, 16),
 
 冻结核走 Bogoliubov 相干因子 `(u², uv, vu, v²)·f` 加权 + 色散
 ``\varepsilon \mapsto E(\varepsilon)=\sqrt{\varepsilon^2+|\Delta|^2}`` 复用
-费米核（BCS 实时严格核 `exact_bcs_Δt` = 粒子字典 FormB 链，2026-11-26 换代——
+费米核（BCS 实时严格核 `exact_bcs_Δt` = 粒子字典，归一化接缝消浴——
 `Δt(bath; scheme=ExactEqualDistantKernel(s))` 或直连；虚/混轴
 `exact_bcs_Δτ/Δm` 仍退役，恢复入口见包 README todolist）：
 

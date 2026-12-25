@@ -28,7 +28,7 @@ _bcs_Δτ_dispatch(s::ExactEqualDistantKernel, bath::AbstractBCSBath, N::Int, δ
 BCS 浴实时（闭 Keldysh 轮廓）hybridization function，δt = t/N。
 `QuAPI()`（默认，Bogoliubov 系数 + fermionic_Δt 冻结核）返回
 `BCSCorrelationFunction`；`ExactEqualDistantKernel` 走严格核
-`exact_bcs_Δt`（粒子字典 FormB 链，消费契约 = 冻结核字面放置语义），
+`exact_bcs_Δt`（粒子字典，消费契约 = 冻结核字面放置语义），
 返回 `BCSCorrelationFunction{ExactRealCorrelationFunction}`
 （normdelta 经直接调用 `exact_bcs_Δt` 获取）。
 """

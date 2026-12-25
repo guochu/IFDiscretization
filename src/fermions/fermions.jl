@@ -14,7 +14,7 @@ include("exact/exact.jl")
 β、μ 从 bath 读取；严格路线要求有限 β>0 且 N*δτ=β。归一化标量由
 直接调用 `exact_fermionic_Δτ` 获取。
 严格路线通过 `ExactEqualDistantKernel(EDToulouseSolver(nbath; backend=:cycle))`
-选择后端，默认仍为 sparse。公开入口不接受单独的 backend 关键字。
+选择后端，缺省 `:global`。公开入口不接受单独的 backend 关键字。
 """
 Δτ(bath::AbstractFermionicNormalBath; N::Int, δτ::Real = bath.β / N,
    scheme::DiscretizationScheme = QuAPI()) =

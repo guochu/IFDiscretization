@@ -9,7 +9,7 @@
 #
 # 模式约定（与 _bcs_ed_chain.jl 同，**交错**）：cell 变量 1 = d↑、2 = d↓、
 #   2k+1 = P_k、2k+2 = Q_k；浴模式号 m = 变量 − 2（P_k ↔ 2k−1、Q_k ↔ 2k）。
-# 相干态约定（FormB 测度/迹约定，|γ⟩ = Π(1 − c†γ)|0⟩，⟨−γ̄'| = ⟨0|Π(1 − γ̄'c)）：
+# 相干态约定（轮廓测度/迹约定，|γ⟩ = Π(1 − c†γ)|0⟩，⟨−γ̄'| = ⟨0|Π(1 − γ̄'c)）：
 #   ⟨−γ̄'|n⟩ = (−1)^{|n|}γ̄'_occ(n)，⟨m|γ⟩ = (−1)^{|m|+|m|(|m|−1)/2}γ_occ(m)。
 #
 # 铁律：参照侧不做任何谱恒等式加速；全 Fock / 全稠密；全套件单线程。
@@ -156,26 +156,20 @@ function bcs_edge_fock(εs::AbstractVector, Δ::Number, β::Real)
 end
 
 """
-    bcs_chain_dense_ref(εs, Vs, Δ, β, N, dt; fock=true) -> (kern, normdelta, G, PfB)
+    bcs_chain_dense_ref(εs, Vs, Δ, β, N, dt; return_uniform=false) -> (kern, normdelta, G, PfB)
 
-稠密参照链（布局 = FormB：trace 对 + 前向 N 对 + 后向 N 对，每对 outs 2K + ins 2K）。
-`fock = true`（缺省）：cell 与热边全部取自 Fock 矩阵指数（独立于 src 闭式）；
-`fock = false`：cell 取 src 闭式 `_bcs_cell`（用于隔离结构化求解）。
+稠密参照链（布局 = 归一化接缝路线：trace 对 + 前向 N 对 + 后向 N 对，每对 outs 2K + ins 2K）。
+cell 与热边全部取自 Fock 矩阵指数（独立于 src；2026-12-25 起 src 的闭式 cell 随后端收口
+退役，`fock=false` 的 src 闭式分支一并删除）。
 核读出与 normdelta 公式同 src 契约（−antisym(G⁻¹) 逐块；ν = |c₀|^{2N}·a_edge·|Pf(B)|/Z_B）。
 """
 function bcs_chain_dense_ref(εs::AbstractVector, Vs::AbstractVector, Δ::Number, β::Real, N::Int, dt::Real;
-                             return_uniform::Bool=false,
-                             fock::Bool=true)
+                             return_uniform::Bool=false)
     K = length(εs)
     M = 2K + 2
-    if fock
-        c0f, u, v, w, = bcs_cell_fock(εs, Vs, Δ, dt)
-        c0b, ub, vb, wb, = bcs_cell_fock(εs, Vs, Δ, -dt)
-        c0sq = abs(c0f)^2
-    else
-        u, v, w, c0sq = IFD._bcs_cell(εs, Vs, Δ, dt)
-        ub, vb, wb, _ = IFD._bcs_cell(εs, Vs, Δ, -dt)
-    end
+    c0f, u, v, w, = bcs_cell_fock(εs, Vs, Δ, dt)
+    c0b, ub, vb, wb, = bcs_cell_fock(εs, Vs, Δ, -dt)
+    c0sq = abs(c0f)^2
     nif = 8N
     npairs = 2N + 1
     A = zeros(ComplexF64, nif + 4K * npairs, nif + 4K * npairs)

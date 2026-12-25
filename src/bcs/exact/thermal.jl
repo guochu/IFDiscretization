@@ -1,6 +1,6 @@
 # BCS imaginary and mixed contours: schedules, normalization and containers.
 function _bcs_thermal_kernel(f; β, Nτ, Nt, t, δτ, Δ, μ, gfsolver)
-    backend = _exact_backend(gfsolver, :sparse, (:sparse, :cycle), Nt == 0 ? :exact_bcs_Δτ : :exact_bcs_Δm)
+    backend = _exact_backend(gfsolver, Nt == 0 ? :exact_bcs_Δτ : :exact_bcs_Δm)
     es, ev = _bcs_spectral_data(f, Δ, μ, gfsolver)
     gates = vcat(fill(_gaussian_gate(ev, δτ), Nτ),
                  Nt == 0 ? Matrix{ComplexF64}[] : fill(_gaussian_gate(ev, im*t/Nt), Nt),
@@ -19,9 +19,10 @@ end
 
 Returns `(BCSCorrelationFunction, normdelta)`; full consumption gives Ztot/ZB.
 The bath contains static singlet pairing Δ and coupling, no impurity Hamiltonian.
-Configure `gfsolver=EDToulouseSolver(nbath; backend=:sparse)` (default)
-or `backend=:cycle`. Cycle uses a faster recurrence that can lose accuracy
-at low temperature; no automatic fallback. Requires μ=0, finite β>0.
+Configure `gfsolver=EDToulouseSolver(nbath)` (default backend `:global`)
+or `backend=:cycle` for a faster solve — the uniform imaginary-time gates
+route through a spectral seam with no low-temperature limit.
+Requires μ=0, finite β>0.
 """
 function exact_bcs_Δτ(f::AbstractBoundedFunction; β::Real, N::Int,
         δτ::Real=β/N, Δ::Number=0, μ::Real=0,
@@ -38,8 +39,8 @@ end
 
 The four channels have the same physical-particle meaning as `exact_bcs_Δt`.
 `Nt=0,t=0` returns the imaginary-time result with the same solver backend.
-Supports `:sparse` (default) and `:cycle`, with the same low-temperature
-limitations as `exact_bcs_Δτ`. No independent impurity ρ₀.
+Supports `:global` (default) and `:cycle`; the mixed contour keeps the
+guarded low-temperature recurrence of `:cycle`. No independent impurity ρ₀.
 """
 function exact_bcs_Δm(f::AbstractBoundedFunction; β::Real, Nτ::Int, Nt::Int, t::Real,
         δτ::Real=β/Nτ, Δ::Number=0, μ::Real=0,

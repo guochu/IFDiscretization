@@ -1,11 +1,9 @@
 # =============================================================================
-# exact/bcs_realtime.jl —— BCS 实时 ExactEqualDistantKernel 金标准（粒子字典 FormB 链）
+# exact/bcs_realtime.jl —— BCS 实时 ExactEqualDistantKernel 金标准（粒子字典）
 #
-# exact_bcs_Δt（粒子字典 FormB 链，2026-11-26 换代）的包内锚定阶梯：
+# exact_bcs_Δt（粒子字典，归一化接缝高斯消浴；旧块三对角 Schur 链装配已随
+# 2026-12-25 后端收口退役）的包内锚定阶梯：
 #
-#   T0  闭式 cell == Fock 精确提取：二次型 (u, v, w)、|c₀|²，且 Fock 重叠确为 Gaussian
-#       （全单项式 P == c₀·exp(Q)）；热边闭式 == 4×4 矩阵指数。
-#   T0c `_formb_chain_schur`（块三对角 + 角块 Woodbury）== 稠密求解（随机块）。
 #   T0d 结构化装配 == **独立** Fock 稠密参照（_bcs_physical_ref.jl：Fock cell + Fock 热边
 #       + 稠密 B\Cᵀ）：四块 × 四支对 + normdelta 机器精度。
 #   T8  ED 端到端证书（冻结核字面放置语义 = GTEMPO AnomalousPairing 四键消费，最锐利）：
@@ -18,7 +16,7 @@
 #   T4  守卫：μ≠0 / 零谱 / 相干态图表奇异（|c₀|² → 0）/ N < 1 / 离散谱直取。
 #   T5  参照自检：退役 raw 收缩闭式（_bcs_raw_reference.jl）== 16 维 Fock ED 轮廓收缩。
 #   T6  分派：Δt(BCSBath; scheme=ExactEqualDistantKernel(s)) == 直连 [1] 逐位。
-#   T7  Pfaffian 主元交换回归：_formb_pfaffian 触发主元交换 == 定义式。
+#   T7  Pfaffian 主元交换回归：测试侧 pfaffian（_pfaffian.jl）触发主元交换 == 定义式。
 #
 # 消费契约 = 冻结核字面放置语义（两味皆物理粒子；见 src/bcs/exact/realtime.jl 头注）。
 # 铁律：参照侧（ED 链 / Fock 稠密参照 / raw 参照）禁任何谱恒等式加速；全套件单线程。
@@ -31,7 +29,7 @@ include(joinpath(@__DIR__, "_bcs_raw_reference.jl"))
 const β = 2.0
 const δt_B = 0.3
 
-@testset "BCS 实时 ExactEqualDistantKernel 金标准（粒子字典 FormB 链）" begin
+@testset "BCS 实时 ExactEqualDistantKernel 金标准（粒子字典）" begin
 
     f1 = bounded(ω -> 0.15, -3.0, 3.0)                        # GL-1（单节点 ε=0）
     f2 = bounded(ω -> 1.0, -1.0, 1.0)                         # GL-2（对称）
@@ -46,68 +44,12 @@ const δt_B = 0.3
     kernerr(x, y) = max(blkerr(x.uu, y.uu), blkerr(x.dd, y.dd), blkerr(x.ud, y.ud), blkerr(x.du, y.du))
     spectra = [(f1, 1), (f2, 2), (fd, 1), (f3, 3), (fa, 3)]
 
-    # ---- T0 闭式 cell / 热边 == Fock 精确提取 ----
-    @testset "T0 闭式 cell/热边 == Fock 精确提取（u,v,w,|c₀|²；Fock 重叠为 Gaussian）" begin
-        for (f, M) in spectra, Δv in Δs, dtv in (0.3, -0.3, 1.1)
-            εs, Vs = ed_bath_modes(f, solver(M))
-            c0, u, v, w, resid = bcs_cell_fock(εs, Vs, Δv, dtv)
-            uc, vc, wc, c0sq = IFD._bcs_cell(εs, Vs, Δv, dtv)
-            @test resid < 1e-11                                   # Fock 重叠 = c₀·exp(Q) 全单项式
-            @test maximum(abs.(u - uc)) < 1e-11
-            @test maximum(abs.(v - vc)) < 1e-11
-            @test maximum(abs.(w - wc)) < 1e-11
-            @test abs(c0sq - abs(c0)^2) < 1e-11
-        end
-        for ε in (-1.3, 0.0, 0.8), Δv in (0.0, 0.3, 0.2 + 0.15im), βv in (0.5, 2.0, 8.0, 40.0)
-            gref = bcs_pair_gibbs_fock(ε, Δv, βv)
-            @test maximum(abs.(IFD._bcs_pair_gibbs(ε, Δv, βv) - gref)) < 1e-12 * maximum(abs.(gref))
-            @test real(IFD._bcs_pair_gibbs(ε, Δv, βv)[1, 1]) > 0          # 真空权重恒正（无抵消）
-        end
-    end
-
-    # ---- T0c 块三对角 + 角块 Schur == 稠密（随机块） ----
-    @testset "T0c _formb_chain_schur：块三对角 + 角块 Woodbury == 稠密求解" begin
-        rng = MersenneTwister(20261126)
-        for (Q, nb, m) in ((3, 1, 2), (4, 2, 3), (6, 3, 5)), _ in 1:3
-            nb4 = 2nb
-            asym(n) = (R = randn(rng, ComplexF64, n, n); R - transpose(R))
-            D = [begin
-                     Dq = asym(nb4)
-                     for i in 1:nb
-                         Dq[i, nb+i] -= 4; Dq[nb+i, i] += 4       # 测度主导
-                     end
-                     Dq
-                 end for _ in 1:Q]
-            ℓ = [randn(rng, ComplexF64, nb, nb) .* 0.3 for _ in 1:Q]
-            R = randn(rng, ComplexF64, nb, nb) .* 0.2
-            rws = collect(1:nb)
-            cls = collect((Q - 1) * nb4 + nb + 1:Q * nb4)
-            n = nb4 * Q
-            B = zeros(ComplexF64, n, n)
-            for q in 1:Q
-                B[(q-1)*nb4+1:q*nb4, (q-1)*nb4+1:q*nb4] .= D[q]
-            end
-            for q in 2:Q
-                Lq = [zeros(ComplexF64, nb, nb) ℓ[q]; zeros(ComplexF64, nb, nb4)]   # (out,in) 象限
-                B[(q-1)*nb4+1:q*nb4, (q-2)*nb4+1:(q-1)*nb4] .= Lq
-                B[(q-2)*nb4+1:(q-1)*nb4, (q-1)*nb4+1:q*nb4] .= -transpose(Lq)
-            end
-            for a in 1:nb, b in 1:nb
-                B[rws[a], cls[b]] += R[a, b]; B[cls[b], rws[a]] -= R[a, b]
-            end
-            Ct = randn(rng, ComplexF64, n, m)
-            X, ldet = IFD._formb_chain_schur(D, ℓ, R, rws, cls, Ct)
-            @test maximum(abs.(B * X - Ct)) < 1e-10 * max(1.0, maximum(abs.(Ct)))
-            @test abs(ldet - logabsdet(B)[1]) < 1e-10
-        end
-    end
-
     # ---- T0d 结构化装配 == 独立 Fock 稠密参照 ----
     @testset "T0d exact_bcs_Δt == 独立 Fock 稠密参照（四块 + normdelta）" begin
         for (f, M) in spectra, Δv in Δs, N in (1, 2, 3)
             εs, Vs = ed_bath_modes(f, solver(M))
             kern, nd = bcs_kernel(f, M, N, Δv)
-            rk, rnd, _, _ = bcs_chain_dense_ref(εs, Vs, Δv, β, N, δt_B; fock=true)
+            rk, rnd, _, _ = bcs_chain_dense_ref(εs, Vs, Δv, β, N, δt_B)
             @test kernerr(kern, rk) < 1e-11
             @test abs(nd - rnd) < 1e-11 * max(1.0, abs(rnd))
         end
@@ -121,7 +63,7 @@ const δt_B = 0.3
             εs, Vs = ed_bath_modes(f, solver(M))
             kern, nd = bcs_kernel(f, M, N, Δv)
             rk, rnd, _, _, unif = bcs_chain_dense_ref(εs, Vs, Δv, β, N, δt_B;
-                                                      fock=true, return_uniform=true)
+                                                      return_uniform=true)
             for (name, blk) in ((:uu, kern.uu), (:dd, kern.dd), (:ud, kern.ud), (:du, kern.du))
                 for b1 in (:+, :-), b2 in (:+, :-)
                     # 裸核契约（2026-11-28）：uu/dd 同支等时对角 +1 在容器化后补加
@@ -177,7 +119,7 @@ const δt_B = 0.3
             f = DiracDelta(ω=0.8, α=1e-6)
             εs, Vs = ed_bath_modes(f, solver(1))
             kern, nd = bcs_kernel(f, 1, N, Δv)
-            _, rnd, G, _ = bcs_chain_dense_ref(εs, Vs, Δv, β, N, δt_B; fock=false)
+            _, rnd, G, _ = bcs_chain_dense_ref(εs, Vs, Δv, β, N, δt_B)
             @test abs(nd - rnd) < 1e-11 * max(1.0, abs(rnd))
             ν = rnd / pf_std(G)
             @test abs(ν - 1) < 1e-6
@@ -212,15 +154,13 @@ const δt_B = 0.3
         end
     end
 
-    # ---- T4 守卫：μ≠0 / 零谱 / N < 1 / 相干态图表奇异 / 离散谱直取 ----
+    # ---- T4 守卫：μ≠0 / 零谱 / N < 1 / 离散谱直取 ----
     @testset "T4 守卫" begin
         @test_throws ArgumentError exact_bcs_Δt(f1; β=β, N=2, t=0.6, Δ=0.3, μ=0.5,
                                                 gfsolver=solver(2))
         @test_throws ArgumentError exact_bcs_Δt(bounded(ω -> 0.0, -1.0, 1.0); β=β, N=2,
                                                 t=0.6, Δ=0.3, gfsolver=solver(4))
         @test_throws ArgumentError exact_bcs_Δt(f1; β=β, N=0, t=0.6, Δ=0.3, gfsolver=solver(2))
-        # 相干态图表奇异：纯配对 cell 的真空振幅 cos(|Δ|·δt) 在 |Δ|·δt = π/2 处过零
-        @test_throws ArgumentError IFD._bcs_cell([0.0], [0.0], 1.0, π / 2)
         # 离散谱直取（不抛 GL 求积错误）
         kern, nd = exact_bcs_Δt(DiracDelta(ω=0.5, α=0.3); β=β, N=2, t=0.6, Δ=0.3,
                                 gfsolver=solver(8))
@@ -260,7 +200,8 @@ const δt_B = 0.3
         @test q isa BCSCorrelationFunction
     end
 
-    # ---- T7 Pfaffian 主元交换回归（2026-11-25 修复：列交换空操作 + 无符号追踪） ----
+    # ---- T7 Pfaffian 主元交换回归（2026-11-25 修复：列交换空操作 + 无符号追踪；
+#      2026-12-25 起被测对象 = 测试侧 pfaffian（test/exact/_pfaffian.jl）） ----
     @testset "T7 Pfaffian 主元交换回归：触发交换 == 定义式" begin
         pf_ref(A::Matrix{ComplexF64}) = begin          # 定义式（首行展开）
             n = size(A, 1)
@@ -272,15 +213,15 @@ const δt_B = 0.3
         A4 = zeros(ComplexF64, 4, 4)                    # A[2,1] = 0 ⟹ 首步即触发交换
         A4[3, 1] = 1; A4[4, 2] = 2; A4[4, 3] = 3
         A4 = A4 - transpose(A4)
-        @test IFD._formb_pfaffian(A4) ≈ sign_of(4) * pf_ref(A4) atol=1e-14
+        @test pfaffian(A4) ≈ sign_of(4) * pf_ref(A4) atol=1e-14
         @test pf_ref(A4) ≈ -2 atol=1e-14
         for n in (6, 8, 10), trial in 1:8
             R = randn(ComplexF64, n, n); A = R - transpose(R)
             A[2, 1] = 0; A[1, 2] = 0                     # 人造零主元
             A[n, n-1] = 0; A[n-1, n] = 0
-            @test IFD._formb_pfaffian(A) ≈ sign_of(n) * pf_ref(A) atol=1e-10 * (1 + abs(pf_ref(A)))
+            @test pfaffian(A) ≈ sign_of(n) * pf_ref(A) atol=1e-10 * (1 + abs(pf_ref(A)))
         end
     end
 
 end
-println("BCS 实时金标准通过 ✓（T0 闭式 cell/热边 == Fock + T0c 结构化 Schur + T0d 独立 Fock 稠密参照 + T8 ED 端到端证书（冻结核字面放置语义）+ T1 Δ=0 退化 + T2 ν 锚 + T3/T4 结构守卫 + T5 raw 参照自检 + T6 分派 + T7 Pfaffian 回归）")
+println("BCS 实时金标准通过 ✓（T0d 独立 Fock 稠密参照 + T8 ED 端到端证书（冻结核字面放置语义）+ T1 Δ=0 退化 + T2 ν 锚 + T3/T4 结构守卫 + T5 raw 参照自检 + T6 分派 + T7 Pfaffian 回归）")

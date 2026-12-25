@@ -6,7 +6,7 @@
 #   └── ExactKernel                    # 严格核抽象族
 #       └── ExactEqualDistantKernel(solver)   # 等距离散严格核
 #           └── solver::ToulouseSolver
-#               ├── EDToulouseSolver(nbath; backend=:default)
+#               ├── EDToulouseSolver(nbath; backend=:global)
 #               └── AnaToulouseSolver()       # 解析路线（扩展位）
 #
 # 严格核支持普通费米和 BCS 浴的实轴及有限正 β 热轮廓；玻色严格核未实现。
@@ -43,7 +43,7 @@ Toulouse 型严格核（单杂质能级 + 数守恒浴，U = 0）的格林函数
 abstract type ToulouseSolver end
 
 """
-    EDToulouseSolver(nbath; backend=:default)
+    EDToulouseSolver(nbath; backend=:global)
 
 本征求解器：把浴 + 杂质单粒子 h₀ 组装为 (nbath+1)×(nbath+1) 矩阵后
 `eigen(Hermitian(h0))`，传播子用本征相位闭式（exactif/test/exactif_api.jl
@@ -51,40 +51,32 @@ abstract type ToulouseSolver end
 
 - `nbath`：浴模式数（连续谱 = Gauss–Legendre–M 求积节点数 M，
   现行默认 M = 64；离散谱 = 谱线数目）。
-- `backend`：消浴算法。`:default` 保持各入口原默认：普通／BCS 实轴为
-  `:formb`，普通／BCS 纯虚时及 L 形为 `:sparse`。这是固定默认映射，
-  不按输入或求解结果切换算法。
-  普通／BCS 热轮廓另支持 `:cycle`（较快，低温可能失准）。
-  普通／BCS 实轴另支持 `:cycle`（归一化热边闭合递推）
-  与 `:sparse`（同一归一化局部图的稀疏求解）；均支持 β=0 和 β=Inf。
-  不支持的组合报 ArgumentError。
+- `backend`：消浴算法，`EDToulouseSolver(nbath)` 等于 `backend=:global`。
+  普通／BCS 三种轮廓（实轴、纯虚时、L 形）都支持 `:global`
+  （全部浴变量联立成稀疏系统一次分解；同一归一化局部图的强主元求解，
+  全温域稳定，含 β=0 与 Inf）与 `:cycle`（沿轮廓一圈累转移积、解一个
+  K×K 接缝方程；较快，热轮廓低温受守卫限制——触发时报 ArgumentError）。
+  不认识的符号在构造时报 ArgumentError；失败不自动回退。
 """
 struct EDToulouseSolver <: ToulouseSolver
     nbath::Int
     backend::Symbol
-    function EDToulouseSolver(nbath::Int; backend::Symbol=:default)
-        backend in (:default, :formb, :sparse, :cycle) ||
-            throw(ArgumentError("unknown exact backend $(repr(backend)); use :default, :formb, :sparse or :cycle"))
+    function EDToulouseSolver(nbath::Int; backend::Symbol=:global)
+        backend in (:cycle, :global) ||
+            throw(ArgumentError("unknown exact backend $(repr(backend)); use :cycle or :global"))
         new(nbath, backend)
     end
 end
 
 # Preserve the converting constructor supplied by the former one-field struct.
-EDToulouseSolver(nbath; backend::Symbol=:default) =
+EDToulouseSolver(nbath; backend::Symbol=:global) =
     EDToulouseSolver(convert(Int, nbath); backend)
 
-_solver_backend(::ToulouseSolver) = :default
-_solver_backend(s::EDToulouseSolver) = s.backend
-
-# Resolve the solver's configuration at the contour boundary.
-function _exact_backend(solver::ToulouseSolver, default::Symbol, supported::Tuple,
-                        caller::Symbol)
-    configured = _solver_backend(solver)
-    selected = configured === :default ? default : configured
-    selected in supported || throw(ArgumentError(
-        "$caller does not support backend=$(repr(selected)); supported: $supported"))
-    return selected
-end
+# The constructor is the single place that validates the symbol; the contour
+# boundary only rejects solvers that do not carry an ED configuration.
+_exact_backend(solver::EDToulouseSolver, caller::Symbol) = solver.backend
+_exact_backend(::ToulouseSolver, caller::Symbol) =
+    throw(ArgumentError("$caller requires EDToulouseSolver"))
 
 """
     AnaToulouseSolver()

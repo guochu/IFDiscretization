@@ -6,7 +6,30 @@
 # 「纯耦合项严格核」导出契约（见 real.jl exact_fermionic_Δt docstring），
 # 但其 Z≡1 证书是底层 W/Schur 数学的最锐利锚——保留为金标准测试 helper。
 # 本文件在测试作用域定义，引用 IFD._quad_nodes/IFD._nbath。
+# 2026-12-25：腿位换算与容器化（_exrt_legpos / _strict_blocks_from_legpos /
+# _strict_real_from_legpos）自 src/fermions/exact/real.jl 迁入（2026-12-25
+# 后端收口：src 只留存活装配路线；函数体逐字保留，类型引用显式写 IFD.）。
 # =============================================================================
+
+"腿位（接口槽节点 j0；+ 支在前，支内 (a, ā) 相邻），1-based。带踢路径用
+节点 j0 = 0..N（节点 0 活）。"
+_exrt_legpos(j0::Int, br::Symbol, ā::Bool) = 4 * j0 + (br === :+ ? 0 : 2) + (ā ? 2 : 1)
+
+# 严格容器的分支块切片：腿基序（chain/legpos 同构）→ 各分支 (ā 行, a 列) 块
+_strict_blocks_from_legpos(basis::Vector{GrassmannContourIndex}, Δ::Matrix{ComplexF64}) =
+    (b1, b2) -> Δ[[i for (i, l) in enumerate(basis) if l.branch == b1 && l.conj],
+                  [j for (j, l) in enumerate(basis) if l.branch == b2 && !l.conj]]
+# 容器块 = Keldysh 内嵌形（2026-12-04 statistics-parameter plan §3.4）：入参 Δ
+# 仍是均匀形腿位矩阵（消元直接系数），容器化一步经 `IFD._keldysh` 把跨支块翻成
+# Keldysh 内嵌形——与冻结核容器跨支约定一致，下游零符号直读。
+_strict_real_from_legpos(basis::Vector{GrassmannContourIndex}, Δ::Matrix{ComplexF64}) = begin
+    B = _strict_blocks_from_legpos(basis, Δ)          # 均匀形切片
+    embed(b1, b2) = IFD._keldysh(b1, b2) .* B(b1, b2) # 跨支块 × (−1) 内嵌化
+    ExactRealCorrelationFunction{Fermion}(embed(:+, :+), embed(:+, :-),
+                                          embed(:-, :+), embed(:-, :-))
+end
+
+
 
 """
     exact_fermionic_Δt_cells(f; β, cells, μ=0, gfsolver=EDToulouseSolver(64), kicks)
@@ -73,24 +96,24 @@ function _exrt_strict_kernel(f::AbstractBoundedFunction, cells::Vector{Float64},
     IB = zeros(ComplexF64, Limp, Nb)
     BI = zeros(ComplexF64, Nb, Limp)
     for j0 in 0:N, br in (:+, :-)       # Berezin 测度 −āa
-        II[IFD._exrt_legpos(j0, br, true), IFD._exrt_legpos(j0, br, false)] -= 1
+        II[_exrt_legpos(j0, br, true), _exrt_legpos(j0, br, false)] -= 1
     end
     for cell in 1:N
         W = Ws[cell]
         x = kicks[cell]
         # + 支：D(x)·W——杂质输出行 ×x
-        II[IFD._exrt_legpos(cell, :+, true), IFD._exrt_legpos(cell - 1, :+, false)] += x * W[1, 1]
+        II[_exrt_legpos(cell, :+, true), _exrt_legpos(cell - 1, :+, false)] += x * W[1, 1]
         for km in 1:K
-            IB[IFD._exrt_legpos(cell, :+, true), bidx(km, :+, cell - 1)] += x * W[1, km+1]
-            BI[bidx(km, :+, cell), IFD._exrt_legpos(cell - 1, :+, false)] += W[km+1, 1]
+            IB[_exrt_legpos(cell, :+, true), bidx(km, :+, cell - 1)] += x * W[1, km+1]
+            BI[bidx(km, :+, cell), _exrt_legpos(cell - 1, :+, false)] += W[km+1, 1]
         end
         # − 支：伴随 W†D†——conj-转置 + 杂质输入列 ×x̄
         xc = conj(x)
-        II[IFD._exrt_legpos(cell - 1, :-, true), IFD._exrt_legpos(cell, :-, false)] +=
+        II[_exrt_legpos(cell - 1, :-, true), _exrt_legpos(cell, :-, false)] +=
             xc * conj(W[1, 1])
         for km in 1:K
-            IB[IFD._exrt_legpos(cell - 1, :-, true), bidx(km, :-, cell)] += conj(W[km+1, 1])
-            BI[bidx(km, :-, cell - 1), IFD._exrt_legpos(cell, :-, false)] +=
+            IB[_exrt_legpos(cell - 1, :-, true), bidx(km, :-, cell)] += conj(W[km+1, 1])
+            BI[bidx(km, :-, cell - 1), _exrt_legpos(cell, :-, false)] +=
                 xc * conj(W[1, km+1])
         end
     end
@@ -101,11 +124,11 @@ function _exrt_strict_kernel(f::AbstractBoundedFunction, cells::Vector{Float64},
     Mt = II - IB * X
     C0 = zeros(ComplexF64, Limp, Limp)  # 单位动能骨架（x = 1）：测度 + 单位动能
     for j0 in 0:N, br in (:+, :-)
-        C0[IFD._exrt_legpos(j0, br, true), IFD._exrt_legpos(j0, br, false)] -= 1
+        C0[_exrt_legpos(j0, br, true), _exrt_legpos(j0, br, false)] -= 1
     end
     for cell in 1:N
-        C0[IFD._exrt_legpos(cell, :+, true), IFD._exrt_legpos(cell - 1, :+, false)] += 1
-        C0[IFD._exrt_legpos(cell - 1, :-, true), IFD._exrt_legpos(cell, :-, false)] += 1
+        C0[_exrt_legpos(cell, :+, true), _exrt_legpos(cell - 1, :+, false)] += 1
+        C0[_exrt_legpos(cell - 1, :-, true), _exrt_legpos(cell, :-, false)] += 1
     end
     Δ = Mt - C0
     basis = [GrassmannContourIndex(j0 + 1, br, 1, c)
@@ -114,7 +137,7 @@ function _exrt_strict_kernel(f::AbstractBoundedFunction, cells::Vector{Float64},
     # 真空权重归一 Π(1−n̄ₖ)（← QuAPI exactfermionic.jl `prefactor` 约定逐字——
     # 勿换物理占据 Πn̄ₖ：差每模 e^{βεₖ}，对称谱下不可见、非对称离散谱 Z 证书
     # 直接破；与稠密参照路径同款注释）
-    return IFD._strict_real_from_legpos(basis, Δ), prod(1 .- nbar) * detBB
+    return _strict_real_from_legpos(basis, Δ), prod(1 .- nbar) * detBB
 end
 
 """
@@ -214,7 +237,7 @@ function _exrt_strict_kernel_dense(f::AbstractBoundedFunction, cells::Vector{Flo
     BI = zeros(ComplexF64, Nb, Limp)
     BB = zeros(ComplexF64, Nb, Nb)
     for j0 in 0:N, br in (:+, :-)
-        II[IFD._exrt_legpos(j0, br, true), IFD._exrt_legpos(j0, br, false)] -= 1
+        II[_exrt_legpos(j0, br, true), _exrt_legpos(j0, br, false)] -= 1
         for k in 1:K
             BB[bidx(k, br, j0), bidx(k, br, j0)] -= 1
         end
@@ -222,20 +245,20 @@ function _exrt_strict_kernel_dense(f::AbstractBoundedFunction, cells::Vector{Flo
     for cell in 1:N
         W = Ws[cell]
         x = kicks[cell]
-        II[IFD._exrt_legpos(cell, :+, true), IFD._exrt_legpos(cell - 1, :+, false)] += x * W[1, 1]
+        II[_exrt_legpos(cell, :+, true), _exrt_legpos(cell - 1, :+, false)] += x * W[1, 1]
         for km in 1:K
-            IB[IFD._exrt_legpos(cell, :+, true), bidx(km, :+, cell - 1)] += x * W[1, km+1]
-            BI[bidx(km, :+, cell), IFD._exrt_legpos(cell - 1, :+, false)] += W[km+1, 1]
+            IB[_exrt_legpos(cell, :+, true), bidx(km, :+, cell - 1)] += x * W[1, km+1]
+            BI[bidx(km, :+, cell), _exrt_legpos(cell - 1, :+, false)] += W[km+1, 1]
             for kn in 1:K
                 BB[bidx(km, :+, cell), bidx(kn, :+, cell - 1)] += W[km+1, kn+1]
             end
         end
         xc = conj(x)
-        II[IFD._exrt_legpos(cell - 1, :-, true), IFD._exrt_legpos(cell, :-, false)] +=
+        II[_exrt_legpos(cell - 1, :-, true), _exrt_legpos(cell, :-, false)] +=
             xc * conj(W[1, 1])
         for km in 1:K
-            IB[IFD._exrt_legpos(cell - 1, :-, true), bidx(km, :-, cell)] += conj(W[km+1, 1])
-            BI[bidx(km, :-, cell - 1), IFD._exrt_legpos(cell, :-, false)] +=
+            IB[_exrt_legpos(cell - 1, :-, true), bidx(km, :-, cell)] += conj(W[km+1, 1])
+            BI[bidx(km, :-, cell - 1), _exrt_legpos(cell, :-, false)] +=
                 xc * conj(W[1, km+1])
             for kn in 1:K
                 BB[bidx(km, :-, cell - 1), bidx(kn, :-, cell)] += conj(W[kn+1, km+1])
@@ -250,11 +273,11 @@ function _exrt_strict_kernel_dense(f::AbstractBoundedFunction, cells::Vector{Flo
     Mt = II - IB * (BB \ BI)
     C0 = zeros(ComplexF64, Limp, Limp)
     for j0 in 0:N, br in (:+, :-)
-        C0[IFD._exrt_legpos(j0, br, true), IFD._exrt_legpos(j0, br, false)] -= 1
+        C0[_exrt_legpos(j0, br, true), _exrt_legpos(j0, br, false)] -= 1
     end
     for cell in 1:N
-        C0[IFD._exrt_legpos(cell, :+, true), IFD._exrt_legpos(cell - 1, :+, false)] += 1
-        C0[IFD._exrt_legpos(cell - 1, :-, true), IFD._exrt_legpos(cell, :-, false)] += 1
+        C0[_exrt_legpos(cell, :+, true), _exrt_legpos(cell - 1, :+, false)] += 1
+        C0[_exrt_legpos(cell - 1, :-, true), _exrt_legpos(cell, :-, false)] += 1
     end
     Δ = Mt - C0
     basis = [GrassmannContourIndex(j0 + 1, br, 1, c)
@@ -265,5 +288,5 @@ function _exrt_strict_kernel_dense(f::AbstractBoundedFunction, cells::Vector{Flo
     # e^{βεₖ}，对称谱（Σεₖ=0，金标准半圆/T2 双线）下不可见、非对称离散谱
     # （DiracDelta/DiscreteSpectrum）Z 证书直接破（2026-11-21 定谳修复，
     # 三谱 + μ 平移 Z ≡ 1 机器验证）
-    return IFD._strict_real_from_legpos(basis, Δ), prod(1 .- nbar) * det(BB)
+    return _strict_real_from_legpos(basis, Δ), prod(1 .- nbar) * det(BB)
 end

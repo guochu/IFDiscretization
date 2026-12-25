@@ -35,20 +35,28 @@ end
                          fill(IFD._gaussian_gate(ev, -0.2im), Nt))
             lb = IFD._normal_logZB(es, β)
             ref, refnd = thermal_ref_precise(gates, lb)
-            c, nd = mixed ? IFD.exact_fermionic_Δm(bath.spectrum; β, Nτ, Nt, t) :
-                            IFD.exact_fermionic_Δτ(bath.spectrum; β, N=Nτ)
-            if mixed
-                inds = Dict(:τ => collect(1:Nτ), :+ => collect(Nτ+1:Nτ+Nt),
-                            :- => collect(Nτ+2Nt:-1:Nτ+Nt+1))
-                for a in (:τ, :+, :-), b in (:τ, :+, :-)
-                    @test IFD.branch(c, a, b) ≈ ref[inds[a], inds[b]] rtol = 1e-10 atol = 1e-11
+            # 纯虚时 :cycle（谱接缝）与 :global 都显式跑；混合轴在稳定化落地前
+            # 只有 :global，:cycle 必须被低温守卫拦成 ArgumentError（2026-12-25）
+            backends = mixed ? (:global,) : (:global, :cycle)
+            for backend in backends
+                solver = IFD.EDToulouseSolver(4; backend)
+                c, nd = mixed ? IFD.exact_fermionic_Δm(bath.spectrum; β, Nτ, Nt, t, gfsolver=solver) :
+                                IFD.exact_fermionic_Δτ(bath.spectrum; β, N=Nτ, gfsolver=solver)
+                if mixed
+                    inds = Dict(:τ => collect(1:Nτ), :+ => collect(Nτ+1:Nτ+Nt),
+                                :- => collect(Nτ+2Nt:-1:Nτ+Nt+1))
+                    for a in (:τ, :+, :-), b in (:τ, :+, :-)
+                        @test IFD.branch(c, a, b) ≈ ref[inds[a], inds[b]] rtol = 1e-10 atol = 1e-11
+                    end
+                    @test IFD.Δm(bath; Nτ, Nt, t, scheme=IFD.ExactEqualDistantKernel(solver)) ≈ c
+                else
+                    @test IFD.branch(c, :τ, :τ) ≈ ref rtol = 1e-10 atol = 1e-11
+                    @test IFD.Δτ(bath; N=Nτ, scheme=IFD.ExactEqualDistantKernel(solver)) ≈ c
                 end
-                @test IFD.Δm(bath; Nτ, Nt, t, scheme=IFD.ExactEqualDistantKernel()) ≈ c
-            else
-                @test IFD.branch(c, :τ, :τ) ≈ ref rtol = 1e-10 atol = 1e-11
-                @test IFD.Δτ(bath; N=Nτ, scheme=IFD.ExactEqualDistantKernel()) ≈ c
+                @test nd ≈ refnd rtol = 1e-10
             end
-            @test nd ≈ refnd rtol = 1e-10
+            mixed && β > 8 && @test_throws ArgumentError IFD.exact_fermionic_Δm(bath.spectrum;
+                β, Nτ, Nt, t, gfsolver=IFD.EDToulouseSolver(4; backend=:cycle))
             for batch in (1, 7, 64)
                 d, n = thermal_test_sparse(gates, lb; batch)
                 @test d ≈ ref rtol = 1e-10 atol = 1e-11

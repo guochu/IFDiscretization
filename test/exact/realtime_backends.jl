@@ -34,7 +34,7 @@ end
         u = exp(-0.2im * (a+a'))
         gates = vcat(fill(u, N), fill(Matrix(u'), N))
         H, z = _rt_dense_oracle(gates, m, nb, n)
-        for backend in (:cycle, :sparse)
+        for backend in (:cycle, :global)
             h, la, phase = IFD._gaussian_coherent(gates, m, backend; boundary=(left=nb, right=n))
             @test h ≈ H atol=2e-12 rtol=2e-12
             @test phase*exp(la) ≈ z atol=2e-12 rtol=2e-12
@@ -42,7 +42,7 @@ end
     end
     # A local bath block may be exactly singular. Neither route inverts it.
     u = ComplexF64[0 im; im 0]
-    for occ in (0., 0.5), backend in (:cycle, :sparse)
+    for occ in (0., 0.5), backend in (:cycle, :global)
         gates = [u, Matrix(u')]
         nb = fill(1-occ, 1, 1); n = fill(occ, 1, 1)
         h, la, phase = IFD._gaussian_coherent(gates, 1, backend; boundary=(left=nb, right=n))
@@ -52,7 +52,7 @@ end
     end
     # The global coherent bath chart can still be singular when all occupied
     # bath amplitudes vanish. Local-block singularity and seam singularity differ.
-    for backend in (:cycle, :sparse)
+    for backend in (:cycle, :global)
         @test_throws LinearAlgebra.SingularException IFD._gaussian_coherent(
             [u, Matrix(u')], 1, backend; boundary=(left=zeros(1,1), right=ones(1,1)))
     end
@@ -62,7 +62,7 @@ end
         for occ in (big"0", big"0.5", big"0.99999999999999999999", big"1")
             nb = fill(1-occ, 1, 1); n = fill(occ, 1, 1)
             H, z = _rt_dense_oracle(gates, 1, nb, n)
-            for backend in (:cycle, :sparse)
+            for backend in (:cycle, :global)
                 h, la, phase = IFD._gaussian_coherent(
                     Matrix{ComplexF64}.(gates), 1, backend;
                     boundary=(left=ComplexF64.(nb), right=ComplexF64.(n)))
@@ -80,7 +80,7 @@ end
         exact = Δ === nothing ? exact_fermionic_Δt : exact_bcs_Δt
         extra = Δ === nothing ? (;) : (; Δ)
         ref, refnd = exact(spectrum; β, N, t=0.6, μ, extra..., gfsolver=EDToulouseSolver(nbath))
-        for backend in (:cycle, :sparse)
+        for backend in (:cycle, :global)
             c, nd = exact(spectrum; β, N, t=0.6, μ, extra..., gfsolver=EDToulouseSolver(nbath; backend))
             @test nd ≈ refnd atol=2e-10 rtol=2e-10
             for field in (Δ === nothing ? (nothing,) : (:uu, :dd, :ud, :du)), a in (:+, :-), b in (:+, :-)
@@ -90,7 +90,7 @@ end
             end
         end
     end
-    for backend in (:cycle, :sparse)
+    for backend in (:cycle, :global)
         s = EDToulouseSolver(4; backend)
         f = discretefermionicbath([0.3], [0.04]; β=2.).spectrum
         @test_throws ArgumentError exact_fermionic_Δt(f; β=-1., N=2, t=.4, gfsolver=s)

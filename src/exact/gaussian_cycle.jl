@@ -38,6 +38,15 @@ function _gaussian_cycle(gates, m; boundary=nothing)
     A = boundary === nothing ? Matrix{ComplexF64}(I, K, K) + P :
                               boundary.left + boundary.right * P
     all(isfinite, A) || throw(ArgumentError("nonfinite bath product; lower contour length"))
+    if boundary === nothing && log(maximum(abs, P)) > 15
+        # Low-temperature guard (D6 threshold 15): on thermal contours the seam
+        # product spans exp(±beta*max|eps|); past this point the seam solve and
+        # the second sweep amplify roundoff catastrophically. Real contours use
+        # an occupation-normalized seam and are exempt.
+        throw(ArgumentError(
+            "cycle elimination: seam product log max|P| > 15 (low temperature); " *
+            "use backend=:global"))
+    end
     fac = lu(A)
     X = -(fac \ (boundary === nothing ? Y : boundary.right * Y))
     H = zeros(ComplexF64, m*L, m*L)
@@ -61,7 +70,14 @@ function _gaussian_cycle(gates, m; boundary=nothing)
 end
 
 function _gaussian_coherent(gates, m, backend; boundary=nothing, batch::Int=64)
-    backend === :cycle && return _gaussian_cycle(gates, m; boundary)
-    backend === :sparse && return _gaussian_sparse(gates, m; boundary, batch)
-    throw(ArgumentError("unsupported Gaussian backend $backend"))
+    backend === :cycle || backend === :global ||
+        throw(ArgumentError("unsupported Gaussian backend $backend"))
+    if backend === :cycle && boundary === nothing && !isempty(gates) &&
+       (u = first(gates); all(g -> g == u, gates))
+        # Uniform thermal contour: spectral seam (stable at any β).
+        return _gaussian_spectral(gates, m)
+    elseif backend === :cycle
+        return _gaussian_cycle(gates, m; boundary)
+    end
+    return _gaussian_sparse(gates, m; boundary, batch)
 end

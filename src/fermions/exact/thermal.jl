@@ -1,5 +1,5 @@
 # Normal-bath imaginary and mixed contours: schedules, normalization and containers.
-function _thermal_kernel(gates, logZB; backend::Symbol=:sparse)
+function _thermal_kernel(gates, logZB; backend::Symbol=:global)
     H, logbath, phase = _gaussian_coherent(gates, 1, backend)
     return _normal_gaussian_dual(H, logbath, phase, logZB)
 end
@@ -8,9 +8,10 @@ end
 
 The local impurity Hamiltonian is excluded. Consumption with quantization=1
 and the same Trotter schedule yields Ztot/ZB. Finite positive β only.
-Configure `gfsolver=EDToulouseSolver(nbath; backend=:sparse)` (the contour
-default) or `backend=:cycle` for faster recurrence, which can lose accuracy
-at low temperature. Backend selection is configured only in the solver.
+Configure `gfsolver=EDToulouseSolver(nbath)` (default backend `:global`) or
+`backend=:cycle` for a faster solve — the uniform imaginary-time gates route
+through a spectral seam with no low-temperature limit. Backend selection is
+configured only in the solver.
 """
 function exact_fermionic_Δτ(f::AbstractBoundedFunction;
                              β::Real, N::Int, δτ::Real = β / N,
@@ -19,7 +20,7 @@ function exact_fermionic_Δτ(f::AbstractBoundedFunction;
         throw(ArgumentError("finite β>0, δτ>0 and N>=1 required"))
     isapprox(N * δτ, β; rtol = 1e-12, atol = 0) ||
         throw(ArgumentError("N*δτ must equal bath β"))
-    selected = _exact_backend(gfsolver, :sparse, (:sparse, :cycle), :exact_fermionic_Δτ)
+    selected = _exact_backend(gfsolver, :exact_fermionic_Δτ)
     es, ev = _normal_spectral_data(f, μ, gfsolver)
     d, nd = _thermal_kernel(fill(_gaussian_gate(ev, δτ), N), _normal_logZB(es, β); backend=selected)
     return ExactImagCorrelationFunction{Fermion}(d), nd
@@ -29,8 +30,9 @@ end
 
 Chronological gates are τ ascending, + ascending, - descending, a cyclic
 rotation of 0→t→0→-iβ. Nt=0,t=0 returns the imaginary-time result.
-The solver's `backend=:sparse` (contour default) and `backend=:cycle` select the same algorithms as
-`exact_fermionic_Δτ`, including when the contour reduces to imaginary time.
+The solver's `backend=:global` (default) and `backend=:cycle` select the
+elimination engine; on the reduced imaginary-time contour `:cycle` uses the
+spectral seam, while the mixed contour keeps the guarded recurrence.
 """
 function exact_fermionic_Δm(f::AbstractBoundedFunction;
                              β::Real, Nτ::Int, Nt::Int, t::Real,
@@ -42,7 +44,7 @@ function exact_fermionic_Δm(f::AbstractBoundedFunction;
         throw(ArgumentError("finite β>0,t>0,δτ>0 and positive branch lengths required"))
     isapprox(Nτ * δτ, β; rtol = 1e-12, atol = 0) ||
         throw(ArgumentError("Nτ*δτ must equal bath β"))
-    selected = _exact_backend(gfsolver, :sparse, (:sparse, :cycle), :exact_fermionic_Δm)
+    selected = _exact_backend(gfsolver, :exact_fermionic_Δm)
     es, ev = _normal_spectral_data(f, μ, gfsolver)
     gates = vcat(
         fill(_gaussian_gate(ev, δτ), Nτ),

@@ -68,7 +68,7 @@ DiscretizationScheme
 └── ExactKernel                            # 严格核抽象族（类型层保留）
     └── ExactEqualDistantKernel(solver)    # 等距离散严格核
         └── solver::ToulouseSolver
-            ├── EDToulouseSolver(nbath; backend=:default)
+            ├── EDToulouseSolver(nbath; backend=:global)
             └── AnaToulouseSolver()        # 解析路线（扩展位，未实装）
 ```
 
@@ -86,22 +86,26 @@ corr, normdelta = exact_fermionic_Δτ(bath.spectrum;
     β=bath.β, μ=bath.μ, N=32, gfsolver=solver)
 ```
 
-| 浴与轮廓 | 支持的 backend | `:default` 对应 |
+| 浴与轮廓 | 支持的 backend | 缺省 |
 | --- | --- | --- |
-| 普通费米实轴、BCS 实轴 | `:formb`、`:cycle`、`:sparse` | `:formb` |
-| 普通费米纯虚时、L 形 | `:sparse`、`:cycle` | `:sparse` |
-| BCS 纯虚时、L 形 | `:sparse`、`:cycle` | `:sparse` |
+| 普通费米实轴、BCS 实轴 | `:cycle`、`:global` | `:global` |
+| 普通费米纯虚时、L 形 | `:cycle`、`:global` | `:global` |
+| BCS 纯虚时、L 形 | `:cycle`、`:global` | `:global` |
 
-`EDToulouseSolver(64)` 等同于 `EDToulouseSolver(64; backend=:default)`，
-保持原有各轮廓默认算法。`:default` 是固定的入口映射，不会因温度或求解失败切换算法。
+`EDToulouseSolver(64)` 等同于 `EDToulouseSolver(64; backend=:global)`：
+所有轮廓的缺省消浴算法统一为 `:global`（全部浴变量联立成稀疏系统一次分解，
+全温域稳定），不因温度或求解结果切换算法。
 不支持的浴／轮廓／backend 组合报 `ArgumentError`，不会忽略配置。
-热轮廓 cycle 递推在低温可能失准；sparse 使用强主元稀疏局部图求解。
-实轴 cycle / sparse 使用占据数归一化热边，支持 `β=0`、有限温度及 `β=Inf`，
+热轮廓 cycle 递推较快但低温可能失准：纯虚时轮廓的均匀门自动走**谱接缝**
+（浴块本征基下的标量闭式，任何 β 都不溢出、不相消）；L 形（混合轴）仍走
+通用递推，超过稳定性守卫阈值时抛 `ArgumentError`（提示改用 `:global`）。
+global 使用强主元稀疏局部图求解，全温域稳定。
+实轴 cycle / global 使用占据数归一化热边（与已退役的旧反对称消元路线逐值一致，
+旧实现见 git 历史），支持 `β=0`、有限温度及 `β=Inf`，
 不构造可能溢出的浴 Gibbs 指数。实轴 cycle 只求解浴维数的闭合矩阵；
-sparse 保留所有浴切片，分批求解大稀疏系统。两者输出与 FormB 相同的
+global 保留所有浴切片，分批求解大稀疏系统。两者输出与旧消浴路线相同的
 物理粒子关联容器和 normdelta，可由同一个 GTEMPO 路径积分接口消费。
 两者共享 coherent 中间表示；其浴闭合矩阵或最终对偶矩阵奇异时可能失败。
-FormB 保留独立的反对称消元路线；算法选择不自动回退。
 热轮廓要求共同有限正 β，完整收缩给出 Z_tot/Z_B；实轴保留原有归一化与零温支持。
 
 严格核的公共 Gaussian 消浴代码位于 `src/exact/`：
@@ -118,7 +122,7 @@ FormB 保留独立的反对称消元路线；算法选择不自动回退。
 配分函数修正及容器适配。各轮廓共用上述消浴核心。实时共用参数检查位于
 `exactif_util.jl`，时间顺序到分支块的容器适配位于 `exactcorrstorages/strictreal.jl`。
 热轮廓的迹边界合并首尾浴切片；实轴归一化初态边界
-保留独立的首尾浴切片，以支持零温。BCS 热轮廓也可通过 solver 选择 cycle；默认仍为 sparse。
+保留独立的首尾浴切片，以支持零温。BCS 热轮廓也可通过 solver 选择 cycle；缺省一律为 global。
 
 backend 仅通过 solver 配置。`exact_*`、bath-first 和 GTEMPO 核构造入口
 不接受独立的 `backend=` 关键字，旧调用应迁移至上述 solver 写法。
@@ -147,73 +151,66 @@ backend 仅通过 solver 配置。`exact_*`、bath-first 和 GTEMPO 核构造入
 
 ## 严格核契约（费米实轴；BCS 实轴契约见下节）
 
-严格性机制 = **bath+耦合 cell 的 FormB 消元**：接口槽 + bath 配对的
-总 Gaussian 经耦合演化 W 缝合、热边进 bath 块；Schur 消 bath 块 + 反对称化
-得配对 Δ（数值 Pfaffian 出 normdelta）。杂质 kick 相位（幺正门
+严格性机制 = **归一化接缝的高斯消浴**（相干高斯图 + 占据数热边 +
+`:global`/`:cycle` 引擎；2026-12-25 后端收口，旧的块三对角 Schur 链装配退役，
+旧实现 @ git 8bb3905 及更早）。杂质 kick 相位（幺正门
 `x = e^{−iα·ε_d}`）不进核——**纯耦合项契约**（核内无任何杂质信息），
-消费侧（K 链门）自行携带。**裸核契约（2026-11-28）**：FormB Schur 装配
+消费侧（K 链门）自行携带。**裸核契约（2026-11-28）**：消浴图表
 吸收的 −1 接口分辨率单位（(+,+)/(-,-) 同支等时对角接触位，幂零像
-`exp(−x̄x)`）构造期就地扣除 ⟹ 核 = 物理裸 IF 双线性型（可加）；旧消费侧
-接口反测度 `counter_c = +1`（compact 核的对消因子）退役——消费者**不得**
-再乘（证据 GTEMPO debug/kernel_measure_subtraction/）。
+`exp(−x̄x)`）在对偶层就地补回（`_normal_gaussian_dual` 的 `+I`）⟹ 核 = 物理
+裸 IF 双线性型（可加）；旧消费侧接口反测度 `counter_c = +1`（compact 核的
+对消因子）退役——消费者**不得**再乘（证据 GTEMPO
+debug/kernel_measure_subtraction/）。
 
 | 入口 | 轮廓 | Z 证书（normdelta 定义） | 金标准（test/exact/） |
 |---|---|---|---|
-| `exact_fermionic_Δt`（+ 内部入口 `_cells`，未导出） | 闭 Keldysh 开线 | **Z ≡ 1 机器（任意 ε_d/调度）**；`n̄_vac = Z·(1 − A⁻¹[ā⁻_N, a⁺_N])` | fermionic_realtime.jl（58）＋ lowtemp_realtime.jl（零温 / 大 β） |
+| `exact_fermionic_Δt` | 闭 Keldysh 开线 | **Z ≡ 1 机器（任意 ε_d/调度）**；`n̄_vac = Z·(1 − A⁻¹[ā⁻_N, a⁺_N])` | fermionic_realtime.jl ＋ lowtemp_realtime.jl（零温 / 大 β）＋ realtime_backends.jl（稠密接缝 oracle） |
 
 - 补零 pair 网格调度（每 gap 一 Trotter 因子）下：order 2 = Strang 门链
   （n̄ 斜率 2.0）、order 1（n̄ 斜率 1.05）——两阶真实分离。
-- `IFD.exact_fermionic_Δt_cells`（未导出，逐 cell 调度 + `kicks` 门相位的
-  内部入口）支持 0/负 cell 与任意相位向量。
-- BB 消元走块结构求解：实时 = 双分支双对角 + 两角块
-  （`det(BB) = det(I + ΦΘΨ)`），复杂度 O(N·K²·Limp + K³)；稠密参照
-  `_exrt_strict_kernel_dense`（测试侧）保留（机器等价受测）。
+- 带踢「算符忠实」核（逐 cell 调度 + `kicks` 门相位，Z ≡ 1 锚）= 测试 helper
+  `test/exact/_kicks_helper.jl`，不在包导出契约内。
 - **温度范围（2026-12-12 热边配平）**：β 取任意非负数，**含 `Inf`（零温；
   `fermionicvacuum` / `discretefermionicvacuum` 的 `bath.β` 就是 `Inf`）**，有占据模
-  （ε_k < 0）也合法。热边按占据数形式装配——角块 = 占据数 n、热边腿缩放 √(1 − n)
-  （`_formb_chain_schur_batched(; edge_scale=…)`），配分比取配平形
-  `ν = det(diag(n̄) + diag(√n)·(B†B)·diag(√n))`（`_fermion_partition_ratio`，厄米半正定、
-  条目 O(1)）。2026-12-12 之前热边是未归一的 Gibbs 权重 e^{−βε}：β = Inf 且有占据模时
-  LAPACK 抛 `matrix contains Infs or NaNs`；有限 β 下 normdelta 的相对误差随 β 近似指数
-  增长（半满连续谱 GL-64 实测 β = 20 时 1e-13–1e-11、β = 30 时 1e-9–1e-7），β ≈ 35
-  溢出成 NaN。金标准 lowtemp_realtime.jl。
+  （ε_k < 0）也合法。热边按占据数形式装配（boundary = n / n̄，条目 O(1)），
+  normdelta 由对偶层给出、全程无溢出项。2026-12-12 之前热边是未归一的 Gibbs 权重 e^{−βε}：
+  β = Inf 且有占据模时 LAPACK 抛 `matrix contains Infs or NaNs`；有限 β 下 normdelta 的
+  相对误差随 β 近似指数增长（半满连续谱 GL-64 实测 β = 20 时 1e-13–1e-11、β = 30 时
+  1e-9–1e-7），β ≈ 35 溢出成 NaN。金标准 lowtemp_realtime.jl。
 - 虚轴（`exact_fermionic_Δτ`）与混合轴（`exact_fermionic_Δm`）严格核已退役
   （2026-11-25 轴面收敛）——契约与金标准见文末 todolist。
 
 ## BCS 严格核（实时；粒子字典）
 
-`exact_bcs_Δt`（粒子字典 FormB 链，2026-11-26 换代；前身 = 2026-11-25 的 Nambu
+`exact_bcs_Δt`（粒子字典，2026-11-26 换代；前身 = 2026-11-25 的 Nambu
 翻倍链，经用户裁决退役 @ git 82a2368）——**消费契约 = 冻结核字面放置语义**
 （= GTEMPO AnomalousPairing 四键消费）：两味 d↑/d↓ 皆物理粒子、ρ₀ 真空，
 `uu`→(ā↑,a↑)、`dd`→(ā↓,a↓)、`ud`→(ā↑,ā↓)（对产生）、`du`→(a↓,a↑)（对湮灭）；
 跨支 Keldysh 号构造期收编（容器块 = Keldysh 内嵌形）。下游与冻结核同一
 PartialIF 装配路径，零特例、零符号直读。
 
-构造（全 Gaussian 闭式——对 Fock 精确提取机器精度）：① cell = 物理变量的相干态
-重叠 ⟨−γ̄'|e^{−iδt·H_cell}|γ⟩ = c₀·exp(γ̄'uγ + ½γ̄'vγ̄' + ½γwγ)（实时轴上为
-Gaussian；闭式取 Bogoliubov 矩阵 `𝔘 = exp(+iδt·[[h,Δ],[−Δ̄,−hᵀ]])` 的块：
-u = conj(𝔘₂₂⁻¹)、v = (𝔘₂₂⁻¹𝔘₂₁)†、w = (𝔘₁₂𝔘₂₂⁻¹)†）；② 热边 = 配对浴 Gibbs
-态 double overlap ⟨−κ̄|e^{−βH_B}|κ⟩ 的二次部分（逐对 4×4 闭式）；③ 浴块沿轮廓
-= 块三对角 + 热边角块，逐块 LU + Woodbury 的 O(N·K³) Schur 求解
-（K=64、N=20 约 2 s）；④ `G = antisym(E + C·B⁻¹·Cᵀ)`，核 = `−antisym(G⁻¹)`
-逐块读出（conj ↔ eta、plain ↔ bar——与费米核同一规则）。normdelta = ν·Pf(G)，
-ν = |c₀|^{2N}·a_edge·|Pf(B)|/Z_B（离散链浴配分函数 / 精确浴配分函数）。
+构造（全 Gaussian，归一化接缝——对 Fock 精确）：① 门 = 两带杂质接口 + 浴的
+均匀单粒子传播子（内部粒子–空穴变量下 d↑ 与 d↓†，门是 2(K+1) 阶，见
+`_bcs_spectral_data`），前向 N + 后向 N；② 热边 = 配对浴 Gibbs 态的占据数矩阵
+（BdG 本征基的 n 与 n̄，`boundary=(n̄, n)` 进接缝）；③ `_gaussian_coherent`
+在内部粒子–空穴变量下消浴，`_bcs_gaussian_dual` 做部分粒子–空穴傅里叶变换 +
+全反 Wick 变换转回**物理粒子四通道**（`+I` 补接口分辨率），`_realtime_container`
+逐通道出容器。normdelta 由 `_bcs_gaussian_dual` 给出（浴归一化接缝行列式 ×
+高斯傅里叶 det(H)；内部 PH 常数相位与物理浴配分函数在接缝处已合并）。
 
 **温度范围（2026-12-12 热边配平）**：β 取任意非负数，**含 `Inf`（零温；`bcsvacuum` /
-`discretebcsvacuum` 的 `bath.β` 就是 `Inf`）**，Δ = 0 与 Δ ≠ 0 都合法。热边由
-`_bcs_pair_edge` 按配平写法给出：逐对权重换成相对偶宇称基态的值（奇态权重 e^{−βE}，
-β = Inf 给 0），该对的四条热边腿做对角合同 S；同一个 ν 改写成
-ν = |c₀|^{2N}·|Pf(B̃)|·∏_k f_k（B̃ = S·B·S，全程对数相加）。2026-12-12 之前热边除以
+`discretebcsvacuum` 的 `bath.β` 就是 `Inf`）**，Δ = 0 与 Δ ≠ 0 都合法。热边 = BdG
+本征基的占据数矩阵（条目 O(1)），低温下不溢出、不相消。2026-12-12 之前热边除以
 真空权重 a = ⟨00|e^{−βH_k}|00⟩：Δ = 0 的占据对上角块 = e^{|βε|}（β|ε| ≳ 709 即 Inf）、
 Z_B = ∏(1+r)² 更早溢出，β = Inf 时 NaN。
 
 **证书**（`test/exact/bcs_realtime.jl`）：冻结核字面放置语义下世界线消费的
 Z≡1、n̄↑、n̄↓、⟨d↓d↑⟩、⟨d†↑d†↓⟩ == 多模 Fock ED 门序列链，机器精度
-（一般谱 × 实/复 Δ × orders 1/2 × N；T8）；闭式 cell/热边 == Fock 精确提取
-（T0）；结构化装配 == **独立** Fock 稠密参照（T0d）。Δ=0 退化：`uu` == `dd` ==
-费米核（谱 ε）逐位、`ud = du ≡ 0`、normdelta = 费米 normdelta²；V→0 极限
-核平凡、ν→1。**低温 / 零温证书**（lowtemp_realtime.jl）：β = Inf 与 β = 1e6 下同一套世界线
-消费 == Fock ED；`_bcs_pair_edge` 对 `_bcs_pair_gibbs` 的逐对比值。
+（一般谱 × 实/复 Δ × orders 1/2 × N；T8）；结构化装配 == **独立** Fock 稠密参照
+（T0d）。Δ=0 退化：`uu` == `dd` == 费米核（谱 ε）逐位、`ud = du ≡ 0`、
+normdelta = 费米 normdelta²；V→0 极限核平凡、normdelta→1。
+**低温 / 零温证书**（lowtemp_realtime.jl，:global 与 :cycle 双后端）：β = Inf 与
+β = 1e6 下同一套世界线消费 == Fock ED。
 `exact_bcs_Δτ/Δm` 已恢复为有限正 β 的严格热轮廓核，支持 sparse / cycle；
 用法和边界见上文「严格核」说明。BCS 的 QuAPI 冻结核路线（`bcs_Δτ/Δt/Δm` +
 `Δτ/Δt/Δm(bath; scheme=QuAPI())`）**不受影响**。
@@ -235,7 +232,7 @@ test/api/        关联函数 API（语义/约定 + spinboson ED 对拍 + Grassm
                  帽绑定 cache ≡ 有限核前缀逐位、虚轴只收零温浴、InfiniteTEMPO 消费面等钉）
 test/osee.jl     GaussianStates 扩展（corr → 系数态 OSEE；无 GaussianStates 跳过）
 test/quapi/      冻结核自由模型阶数断言 + 存档逐字节回归（18+1 CSV × orders 1/2）
-test/exact/      实轴严格核金标准：fermionic_realtime.jl（费米 FormB 契约 +
+test/exact/      实轴严格核金标准：fermionic_realtime.jl（费米严格核契约 +
                  uniform 核世界线消费证书）与 bcs_realtime.jl（BCS 粒子字典核：
                  冻结核字面放置语义的 ED 端到端证书 + 闭式/结构化 ↔ 独立 Fock
                  稠密参照 + Δ=0 退化 + ν 锚 + Pfaffian 回归）；
@@ -289,28 +286,31 @@ scheme 类型层（`ExactKernel`/`ExactEqualDistantKernel`）保留为恢复挂�
       析出 `Δ_IF(x) = x·Δ_IF(1)` 契约；金标准 = test/exact/fermionic_imagtime.jl
       @ git 历史）。恢复前置 = 严格核虚轴消费机器立项（GTEMPO ⑩ 着装管线 /
       HS 管线见 GTEMPO git）。
-- [ ] **混合轮廓严格核 `exact_fermionic_Δm`**（Kadanoff–Baym L 轮廓 FormB；紧凑
-      (ā,a) 链序装配契约 = 测度 −1 + 单位链 + 两条闭合边；⑪ broken 锚诊断史见
-      GTEMPO plan/exactif_port_plan.md §7.2.11 @ git）。恢复前置 = 混合严格
-      K 链机器立项。
+- [x] **混合轮廓严格核 `exact_fermionic_Δm`**：已随 2026-12-24 的热轮廓严格核
+      （PR #1）恢复（有限正 β，门序列 = τ 升序 + 前向 + 后向；金标准
+      test/exact/thermal/normal.jl）。本条目的旧「L 轮廓装配契约」描述对应
+      2026-12-24 之前的实现，见 git 历史。
 - [ ] **玻色严格核族 `exact_bosonic_Δτ/Δt/Δm`**（每模时间域闭式的**点值**实现，
       `CorrelationMatrix` Toeplitz 存储；未升级装配级契约——缺 `(容器, normdelta)`
       元组返回、kicks 门相位接口、装配级配对块存储（玻色 pairing 结构需单独
       设计，非费米四块的直接推广）、块结构求解、金标准；玻色无 Nambu 结构、
       严格性机制（每模位移型闭式 vs 费米 Schur）不同，不能照搬费米机器）。
       恢复前置 = 玻色装配级契约设计 + 消费面立项。
-- [x] **BCS 严格核族 `exact_bcs_Δτ/Δt/Δm`**：实时轴 Δt = 粒子字典 FormB 链
-      `exact_bcs_Δt`（2026-11-26 换代；消费契约 = 冻结核字面放置语义 = GTEMPO
+- [x] **BCS 严格核族 `exact_bcs_Δτ/Δt/Δm`**：实时轴 Δt = 粒子字典
+      `exact_bcs_Δt`（2026-11-26 换代；2026-12-25 后端收口后消浴 = 归一化接缝
+      高斯引擎，旧的块三对角 Schur 链装配退役、实现见 git 历史；消费契约 =
+      冻结核字面放置语义 = GTEMPO
       AnomalousPairing 四键消费；前身 = 2026-11-25 Nambu 翻倍链（↓ 味 = 空穴
       模式 X，只可按 X 契约消费），经用户裁决退役 @ git 82a2368；计划 =
       plan/bcs-realtime-exact-kernel-plan.md rev 4）。证书：冻结核字面放置语义下
       Z≡1 / n̄↑ / n̄↓ / 反常关联 == Fock ED 机器精度（一般谱 + 复 Δ +
-      orders 1/2）；闭式 cell/热边与结构化 Schur 对独立 Fock 稠密参照机器精度。
+      orders 1/2）；结构化装配对独立 Fock 稠密参照机器精度。
       raw 闭式 = 测试参照 helper `_bcs_raw_reference.jl`、16 维 ED 工厂
       `_bcs_ed_utils.jl`。**下游**：GTEMPO 侧 BCS 严格核 blockification +
       `exactif_bcs_pipeline`（2026-11-26 同批接线；2026-12-04 起核块零符号
       直读——统计/Keldysh 相对号在 IFD 装配期收编）。Δτ/Δm 已恢复；
-      当前热轮廓支持 sparse / cycle，四通道及 GTEMPO 消费由独立 Fock ED 回归覆盖。
+      当前热轮廓支持 cycle / global（缺省 global），四通道及 GTEMPO 消费由
+      独立 Fock ED 回归覆盖。
 
 **其余已知状态**
 
@@ -319,15 +319,18 @@ scheme 类型层（`ExactKernel`/`ExactEqualDistantKernel`）保留为恢复挂�
 - [ ] 连续谱大规模基准（performance/ 树的 GL-M 基准未覆盖严格核实轴路线）。
 - [ ] 外部消费适配：GTEMPO 侧 `quapi_delta` 类适配器读旧 `hmat.Δ/basis`
       接口，需改读严格容器字段。
-- [ ] **`exact_fermionic_Δt` 装配升级：src 稠密 Schur → 块结构求解迁移**
-      （2026-11-27 定谳）：src 导出入口现走 FormB 稠密消元
+- [x] **`exact_fermionic_Δt` 装配升级**（2026-11-27 立项；2026-12-25 随后端收口
+      了结——现行装配 = 归一化接缝的高斯消浴，:cycle 本身就是 O(N·K³) 级的
+      结构化路线，本条目描述的「稠密 → 块结构迁移」不再需要；旧 formb 时代
+      的分析与结论归档如下，函数/文件名以 git 历史为准）：src 导出入口曾走
+      稠密消元
       （`fermions/exact/real.jl` 的 `effective = E + C·(B\Cᵀ)`，O((2KN)³) 时间 /
       O((KN)²) 内存——K=64、N=64 约 4.5 GB A 阵 + 分钟级 LU）；块结构求解
       **已存在且受测**：test/exact/_kicks_helper.jl `_exrt_schur_structured`
       （`exact_fermionic_Δt_cells` 的 BB·X = BI 仿射前推——双分支双对角 +
       热边/闭合边角块、det(BB) 闭式、O(N·K²·Limp + K³)；与稠密参照
       `_exrt_strict_kernel_dense` 机器等价受测），BCS 侧同类原语
-      `_formb_chain_schur` 已在 src/exact/formb.jl（头注「原语维度无关」）。
+      旧 BCS 链消浴原语已在 src（头注「原语维度无关」）。
       迁移 = 结构化装配（无 kicks 部分）提升进 src（fermions/exact/），
       `exact_fermionic_Δt` 等距 cells 径改调用（kicks 机器留测试侧不动）；
       验收 = 新径对现行 src 稠密径 kernel 逐块 + normdelta 机器精度、
@@ -346,7 +349,7 @@ scheme 类型层（`ExactKernel`/`ExactEqualDistantKernel`）保留为恢复挂�
       组合核 normdelta = 乘积免费；见 GTEMPO `Base.:+(::Exact, ::Exact)`
       因子化裁决门 src/correlationfunction.jl +
       plan/exactif_port_plan.md Phase B @ git，已删除 2026-11-27）。
-      **【2026-11-28 裸核契约闭环，取代 11-27 实施门证伪记录】**FormB compact
+      **【2026-11-28 裸核契约闭环，取代 11-27 实施门证伪记录】**旧 compact
       核的对角接触 −1 接口分辨率单位改为**构造期就地扣除**（裸核 = 物理裸
       IF 双线性型；同支等时对角 +1），消费端 counter_c=+1 反测度退役；
       `Base.:+(::Exact,::Exact)` 已实施（blocks 相加 + normdelta 相乘）。
@@ -355,7 +358,7 @@ scheme 类型层（`ExactKernel`/`ExactEqualDistantKernel`）保留为恢复挂�
       GTEMPO/debug/kernel_measure_subtraction/）。历史证伪档案 =
       GTEMPO/debug/kernel_addition_plan/。同浴联合谱单构造（并集谱直连本
       入口）仍可用（同时耦合约定）。若为接口纯度立项：拆口在 IFD
-      内部（两导出入口共享 FormB 原语；GTEMPO 侧只包 `weylcn` 同款便利
+      内部（两导出入口共享旧消浴原语；GTEMPO 侧只包 `weylcn` 同款便利
       函数，禁复刻 legpos/模表/ν 约定——两处真源）。normdelta-only 两路：
       ① 推荐 = 浴侧闭式 Π(1−n̄ₖ)·det(I + Φ·diag(θ)·Ψ)（即
       `_exrt_schur_structured` 的 detBB 部分——O(N·K³)、无 Pfaffian、

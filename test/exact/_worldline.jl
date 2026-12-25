@@ -16,8 +16,8 @@
 #（= GTEMPO AnomalousPairing 四键消费，见 bcs_factors_particle 头注）。
 # =============================================================================
 
-"标准定义 Pfaffian（包内例程 = (−1)^{L/2}·标准定义）"
-pf_std(A::Matrix{ComplexF64}) = IFD._formb_pfaffian(A) * (-1.0)^(size(A, 1) ÷ 2)
+"标准定义 Pfaffian（测试侧例程 pfaffian = (−1)^{L/2}·标准定义）"
+pf_std(A::Matrix{ComplexF64}) = pfaffian(A) * (-1.0)^(size(A, 1) ÷ 2)
 
 "因子表 → 反对称矩阵 M（规范序 = 变量号升序）。factors = [(i, j, c)]：因子 1 + c·θ_i∧θ_j"
 function wl_matrix(L::Int, factors)
@@ -66,7 +66,7 @@ f_conj(n, br) = 2 * (2 * (n - 1) + (br === :+ ? 1 : 2))
 "native 调度：门 (1 + x·ā_{g+1}∧a_g)、折返 1 + ā⁻_{Nt}∧a⁺_{Nt}、
 核四块原值放 (ā_i, a_j)——容器存 Keldysh 内嵌形（2026-12-04 起构造期收编，
 消费层不再补翻）；ρ₀ 真空（占据投影走 wl_readout 的两条腿）。
-裸核契约（2026-11-28）：核已测度自由（FormB 吸收的 −1 接口分辨率单位构造期
+裸核契约（2026-11-28）：核已测度自由（消浴图表吸收的 −1 接口分辨率单位构造期
 扣除），消费侧**无接口反测度**（旧 `1 + ā_p∧a_p` 因子随 compact 约定退役——
 worldline M 矩阵恒等式：旧 compact+反测度 ≡ 新裸核，逐位一致）。"
 function fermi_factors(kernel, N::Int, links, εd::Real)

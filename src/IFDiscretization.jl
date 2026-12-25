@@ -38,7 +38,7 @@ export AbstractContourIndex, GrassmannContourIndex, BosonicContourIndex
 # exact_fermionic_Δt docstring：核内只含浴+耦合、无杂质信息；消费收缩 =
 # 同调度直接 Trotter 链的迹，任意 ε_d 机器精确）。带踢算符忠实核构造 =
 # 测试 helper（test/exact/_kicks_helper.jl、_bcs_kicks_helper.jl），不在包内。
-# cycle 与 sparse 消浴核心由所有轮廓共用，见 src/exact/gaussian_*.jl。
+# cycle 与 global 消浴核心由所有轮廓共用，见 src/exact/gaussian_*.jl。
 # 各浴的实时入口与 thermal.jl 组织门序列、边界、归一化和容器。
 # BCS 热轮廓在内部粒子—空穴消浴后转回物理粒子四块，见 bcs/exact/thermal.jl。
 # 玻色严格核仍未实现。
@@ -76,10 +76,10 @@ include("schemes.jl")
 include("corrstorages/corrstorages.jl")
 include("contourindex.jl")
 include("exactcorrstorages/exactcorrstorages.jl")
-include("exactif_util.jl")      # FormB 消元原语（费米/BCS 实轴严格核共享，内部符号）
 
 # Contour-independent ordinary Gaussian bath elimination (normal and BCS PH).
 include("exact/gaussian_cycle.jl")
+include("exact/gaussian_spectral.jl")   # 均匀虚时轮廓的谱接缝（:cycle 的低温稳定分支）
 include("exact/gaussian_sparse.jl")
 include("exact/gaussian_dual.jl")
 include("exact/gaussian_baths.jl")
